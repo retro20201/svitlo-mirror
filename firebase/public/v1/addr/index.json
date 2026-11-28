@@ -10,14 +10,14 @@
  },
  "dnipro": {
   "shape": "nested",
-  "settlements": 1189,
-  "streets": 19332,
-  "built": 19332,
-  "addresses": 478339,
+  "settlements": 1196,
+  "streets": 19749,
+  "built": 19749,
+  "addresses": 465480,
   "lines": true,
-  "multiLine": 15196,
+  "multiLine": 26931,
   "aliases": true,
-  "aliasKeys": 2321
+  "aliasKeys": 2334
  },
  "khmelnytskyi": {
   "shape": "nested",
