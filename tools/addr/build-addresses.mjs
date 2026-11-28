@@ -26,7 +26,7 @@
  * that is the same harvest (see claimNew); anything else needs `--resume` to be kept.
  *
  * Run manually (or monthly); the output is committed. Not part of the 10-minute mirror.
- *   node tools/addr/build-addresses.mjs --region=kyiv [--limit=20] [--headful] [--fresh [--resume]]
+ *   node tools/addr/build-addresses.mjs --region=kyiv [--limit=20] [--headful] [--pause=600] [--fresh [--resume]]
  */
 import { mkdir, writeFile, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -54,6 +54,9 @@ const args = Object.fromEntries(
 );
 
 const regionId = args.region || 'kyiv';
+// The wait between two streets. `--pause=600` for a gentler run: ДТЕК's site stopped a run at the
+// default pace after 2 500 streets on 2026-11-28.
+const pause = Number(args.pause) > 0 ? Number(args.pause) : 180;
 const region = REGIONS[regionId];
 if (!region) {
   console.error(`unknown region "${regionId}"; known: ${Object.keys(REGIONS).join(', ')}`);
@@ -191,7 +194,7 @@ async function main() {
       }
       await writeWhole(file, JSON.stringify(first));
       multi += Object.keys(lines).length;
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, pause));
       return Object.keys(first).length > 0;
     };
 
