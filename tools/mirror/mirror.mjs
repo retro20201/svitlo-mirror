@@ -266,7 +266,11 @@ async function main() {
   // never allowed to stop the schedules going out.
   if (!only && process.env.SVITLO_OPERATOR_NEWS === '1') {
     try {
-      const news = await publishNews({ outDir: OUT_DIR, known: new Set(REGIONS.map((region) => region.id)) });
+      const news = await publishNews({
+        outDir: OUT_DIR, known: new Set(REGIONS.map((region) => region.id)),
+        // ДТЕК's banner stands on the region's own page: that is where a repair it announces is read in full.
+        sites: new Map(REGIONS.filter((region) => region.site).map((region) => [region.id, region.site]))
+      });
       if (news.written || news.failed) console.log(`[news] ${news.written} feed(s) changed${news.failed ? `, ${news.failed} channel(s) not read` : ''}`);
       if (news.written) changed++;
     } catch (error) {

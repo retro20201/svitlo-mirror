@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { feedOf, headlineOf, isAboutPower, plainOf, publishNews, updateOf, NEWS_SOURCES } from './lib/operator-posts.mjs';
+import { bannerItems, feedOf, headlineOf, isAboutPower, plainOf, publishNews, repairsOf, updateOf, NEWS_SOURCES } from './lib/operator-posts.mjs';
 
 const NOW = new Date('2026-11-05T18:00:00Z');
 const post = (id, postedAt, text) => ({ id, postedAt, text });
@@ -159,4 +159,120 @@ test('Хмельницькобленерго: its warning that the queues may no
 test('a post with no correction is unchanged, and a bare «UPD» with nothing after it is not one', () => {
   assert.equal(updateOf('Шановні споживачі! Графіки на завтра не змінюються.'), null);
   assert.equal(updateOf('Графіки змінено.\nUPD: ок'), null);
+});
+
+// ДТЕК's banner over Одещина's schedule as its site carried it (`attention.text`) on the afternoon of 29 листопада 2026 and the
+// morning of 25 листопада: the two ways it words a repair, among the lines it always has.
+const BANNER_30 = 'За наказом НЕК Укренерго сьогодні діють стабілізаційні відключення електроенергії.\nБудь ласка, розумно споживайте електроенергію — це допоможе зменшити навантаження на мережу та уникнути екстрених відключень.\n30 листопада з 08:00 до 18:00 для проведення планових ремонтів у частині Ізмаїльського та Одеського районів області, зокрема Пересипського району міста Одеси, буде відсутнє світло. Терміни можуть бути подовжені через тривогу.';
+const BANNER_25 = 'Фіксуються відключення у частині Одеського району. Наші фахівці вже працюють, щоб якнайшвидше повернути світло в кожну оселю.\n25 листопада з 08:00 до 20:00 енергетики ДТЕК Одеські електромережі виконають невідкладні ремонти обладнання. У цей час для безпеки робіт світло буде відсутнє в частині Пересипського району Одеси. У разі оголошення повітряної тривоги терміни можуть бути подовжені.';
+const EVENING_29 = new Date('2026-11-29T16:50:00Z');
+const ODESA_SITE = 'https://www.dtek-oem.com.ua/ua/shutdowns';
+
+test('a repair ДТЕК announces in its banner is read with its day and hours, in both of its wordings', () => {
+  const [planned] = repairsOf(BANNER_30, { now: EVENING_29 });
+  assert.deepEqual({ day: planned.day, from: planned.from, to: planned.to }, { day: '2026-11-30', from: '0800', to: '1800' });
+  assert.ok(planned.text.startsWith('30 листопада з 08:00 до 18:00') && planned.text.includes('Пересипського району'), planned.text);
+  assert.equal(repairsOf(BANNER_30, { now: EVENING_29 }).length, 1);
+
+  const [urgent] = repairsOf(BANNER_25, { now: new Date('2026-11-25T05:00:00Z') });
+  assert.deepEqual({ day: urgent.day, from: urgent.from, to: urgent.to }, { day: '2026-11-25', from: '0800', to: '2000' });
+});
+
+test('the banner\'s other lines are not repairs: an accident by district, the order of the day, a request to save power', () => {
+  for (const line of [
+    'Фіксуються відключення у частині Подільського району. Наші фахівці вже працюють, щоб якнайшвидше повернути світло в кожну оселю.',
+    'За наказом НЕК Укренерго сьогодні з 07:30 до 24:00 діють стабілізаційні відключення електроенергії.',
+    'Через атаку ворога зникло світло в частині Одеського, Приморського та Пересипського районів Одеси. Наші фахівці вже працюють.',
+    // A day and hours with no repair is the schedule's business; a repair with no hours is not a notice anyone can plan by.
+    '30 листопада з 08:00 до 18:00 діють стабілізаційні відключення електроенергії.',
+    'Енергетики виконують ремонти обладнання, світло буде відсутнє в частині Ізмаїльського району.',
+    ''
+  ]) assert.deepEqual(repairsOf(line, { now: EVENING_29 }), [], line);
+  assert.deepEqual(repairsOf(null, { now: EVENING_29 }), []);
+});
+
+test('a repair is news until its day is over by the Kyiv clock, and a banner left standing after it says nothing', () => {
+  assert.equal(repairsOf(BANNER_30, { now: new Date('2026-11-30T21:59:00Z') }).length, 1);
+  assert.equal(repairsOf(BANNER_30, { now: new Date('2026-11-30T22:01:00Z') }).length, 0);
+  assert.equal(repairsOf(BANNER_25, { now: EVENING_29 }).length, 0);
+});
+
+test('the banner gives no year: a January day read in December is next year\'s, and a day months away is not meant', () => {
+  const january = '2 січня з 09:00 до 17:00 для проведення планових ремонтів у частині Одеського району буде відсутнє світло.';
+  assert.equal(repairsOf(january, { now: new Date('2026-12-30T10:00:00Z') })[0].day, '2027-01-02');
+  assert.deepEqual(repairsOf(january, { now: new Date('2026-11-29T10:00:00Z') }), []);
+  assert.deepEqual(repairsOf('31 листопада з 09:00 до 17:00 планові ремонти, світло буде відсутнє.', { now: EVENING_29 }), []);
+});
+
+test('a repair becomes an item of the feed: its own words as headline and excerpt, the operator\'s page as its address', () => {
+  const [item] = bannerItems(BANNER_30, { region: 'odesa', site: ODESA_SITE, now: EVENING_29 });
+  assert.equal(item.id, 'dtek-site/odesa/2026-11-30/0800-1800');
+  assert.equal(item.at, EVENING_29.toISOString());
+  assert.equal(item.url, ODESA_SITE);
+  assert.ok(item.title.startsWith('30 листопада з 08:00 до 18:00 для проведення планових ремонтів') && item.title.length <= 111, item.title);
+  assert.ok(item.excerpt.includes('Пересипського району міста Одеси'), item.excerpt);
+});
+
+test('an item keeps the date it has in the feed being served, reworded or not; other hours are another notice', () => {
+  const served = [{ id: 'dtek-site/odesa/2026-11-30/0800-1800', at: '2026-11-29T14:56:00.000Z' }];
+  const later = new Date('2026-11-29T19:00:00Z');
+  assert.equal(bannerItems(BANNER_30, { region: 'odesa', site: ODESA_SITE, now: later, served })[0].at, '2026-11-29T14:56:00.000Z');
+  const reworded = BANNER_30.replace('Терміни можуть бути подовжені через тривогу.', 'У разі тривоги терміни можуть бути подовжені.');
+  assert.equal(bannerItems(reworded, { region: 'odesa', site: ODESA_SITE, now: later, served })[0].at, '2026-11-29T14:56:00.000Z');
+  const [moved] = bannerItems(BANNER_30.replace('до 18:00', 'до 20:00'), { region: 'odesa', site: ODESA_SITE, now: later, served });
+  assert.equal(moved.id, 'dtek-site/odesa/2026-11-30/0800-2000');
+  assert.equal(moved.at, later.toISOString());
+  // Two repairs with the same day and hours are two items.
+  const twice = bannerItems(`${BANNER_30}\n${BANNER_30.replace('Ізмаїльського', 'Болградського')}`, { region: 'odesa', site: ODESA_SITE, now: later });
+  assert.equal(new Set(twice.map((entry) => entry.id)).size, 2);
+});
+
+const DTEK_ODESA = [{ region: 'odesa', channel: 'dtek_ua', opens: NEWS_SOURCES.find((source) => source.region === 'odesa').opens, banner: true }];
+const ODESA_POST = post(4908, '2026-11-28T11:06:02+00:00', '‼️ Одещина: під час повітряної тривоги сталися відключення світла в Одеському районі, зокрема в Пересипському районі Одеси.\n\nМожливі перебої в роботі об’єктів критичної інфраструктури.');
+
+test('publishing puts the banner\'s repair among the region\'s posts, newest first, and asks the served feed only then', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'news-'));
+  const sites = new Map([['odesa', ODESA_SITE]]);
+  const asked = [];
+  const readServed = async (region) => { asked.push(region); return null; };
+  const read = async () => [ODESA_POST];
+
+  // No banner in the tree: the channel's posts alone, and nobody is asked.
+  await publishNews({ outDir: dir, now: EVENING_29, read, sources: DTEK_ODESA, sites, readServed });
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'news-odesa.json'), 'utf8')).items.map((item) => item.id), ['dtek_ua/4908']);
+  assert.deepEqual(asked, []);
+
+  await writeFile(join(dir, 'odesa.json'), JSON.stringify({ regionId: 'odesa', attention: { text: BANNER_30 } }));
+  const result = await publishNews({ outDir: dir, now: EVENING_29, read, sources: DTEK_ODESA, sites, readServed });
+  assert.deepEqual(result, { written: 1, failed: 0, regions: 1 });
+  const items = JSON.parse(await readFile(join(dir, 'news-odesa.json'), 'utf8')).items;
+  assert.deepEqual(items.map((item) => item.id), ['dtek-site/odesa/2026-11-30/0800-1800', 'dtek_ua/4908']);
+  assert.deepEqual(Object.keys(items[0]), Object.keys(items[1]));
+  assert.deepEqual(asked, ['odesa']);
+
+  // A region not told where its banner stands, or not marked as having one, is read as before.
+  await publishNews({ outDir: dir, now: EVENING_29, read, sources: DTEK_ODESA, readServed });
+  assert.equal(JSON.parse(await readFile(join(dir, 'news-odesa.json'), 'utf8')).items.length, 1);
+});
+
+test('when the served feed cannot be asked the feed is left as it is: a notice is neither dropped nor dated anew', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'news-'));
+  await writeFile(join(dir, 'odesa.json'), JSON.stringify({ attention: { text: BANNER_30 } }));
+  await writeFile(join(dir, 'news-odesa.json'), '{"items":[{"id":"kept"}]}');
+  const result = await publishNews({
+    outDir: dir, now: EVENING_29, read: async () => [ODESA_POST], sources: DTEK_ODESA, sites: new Map([['odesa', ODESA_SITE]]),
+    readServed: async () => { throw new Error('HTTP 503'); }
+  });
+  assert.deepEqual(result, { written: 0, failed: 1, regions: 1 });
+  assert.equal(await readFile(join(dir, 'news-odesa.json'), 'utf8'), '{"items":[{"id":"kept"}]}');
+});
+
+test('a broken region file is a region without a banner', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'news-'));
+  await writeFile(join(dir, 'odesa.json'), '{"attention":');
+  const result = await publishNews({
+    outDir: dir, now: EVENING_29, read: async () => [ODESA_POST], sources: DTEK_ODESA, sites: new Map([['odesa', ODESA_SITE]]),
+    readServed: async () => { throw new Error('not to be asked'); }
+  });
+  assert.deepEqual(result, { written: 1, failed: 0, regions: 1 });
 });
