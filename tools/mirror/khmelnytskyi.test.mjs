@@ -118,3 +118,47 @@ test('posts that are not tables are not read as one', () => {
 test('before the days the posts name, the channel is no table (so the region falls back to the archive)', () => {
   assert.equal(hasChannelTable(POSTS, { since: Date.UTC(2026, 11, 1) / 1000 }), false);
 });
+
+// ── «Додаткові години відсутності електроенергії» ───────────────────────────
+/** The channel from #1934 to #1950 as t.me/s/khmelnytskoblenergo served it on 29 листопада 2026, verbatim. */
+const LATE = JSON.parse(readFileSync(new globalThis.URL('./khmelnytskyi.fixture-2026-11-28.json', import.meta.url), 'utf8'));
+const hoursOf = (schedule, month, day, queue) => schedule.fact[dayOf(month, day)][`GPV${queue}`];
+const upTo = (id) => LATE.filter((post) => post.id <= id);
+
+test('«Додаткові години … Підчерга 3.2 - 14:30-16:00» adds that window to the day and leaves every other queue alone', () => {
+  // 28 листопада: the evening table gave 3.2 06:00-08:00; 16:00-18:00; 22:00-24:00, and #1948 at 14:03 added 14:30-16:00.
+  const before = days(upTo(1947));
+  const after = days(upTo(1948));
+  assert.equal(hoursOf(after, 11, 28, '3.2')['15'], 'second');
+  assert.deepEqual(offHours(after, 11, 28, '3.2'), [7, 8, 16, 17, 18, 23, 24]);
+  for (const queue of ['1.2', '2.2', '4.1', '5.2', '6.1']) {
+    assert.deepEqual(hoursOf(after, 11, 28, queue), hoursOf(before, 11, 28, queue), `${queue} keeps the hours of the table`);
+  }
+  assert.equal(after.update, '2026-11-28T12:03:07+00:00');
+});
+
+test('an amendment the night before reaches into the day it names: 1.1 and «Підчерга 5.1. - 00:00-01:00»', () => {
+  const schedule = days(upTo(1947));
+  assert.deepEqual(offHours(schedule, 11, 28, '1.1'), [1, 13, 14, 15, 16, 20, 21, 22]);
+  assert.deepEqual(offHours(schedule, 11, 28, '5.1'), [1, 7, 8, 9, 13, 14, 15, 16, 20, 21, 22]);
+});
+
+test('all twelve queues under the same heading are the table again, from the half-hour the post went out', () => {
+  // #1949 at 15:15: «Підчерга 3.2 – 06:00-07:30; 14:30-19:00; 22:00-24:00», «Підчерга 2.2 – 10:00-12:00; 15:30-19:00».
+  const schedule = days(upTo(1949));
+  assert.equal(hoursOf(schedule, 11, 28, '3.2')['15'], 'second');
+  assert.deepEqual(offHours(schedule, 11, 28, '3.2'), [7, 8, 16, 17, 18, 19, 23, 24]);
+  assert.equal(hoursOf(schedule, 11, 28, '2.2')['16'], 'second');
+  assert.deepEqual(offHours(schedule, 11, 28, '4.1'), [10, 11, 12, 17, 18, 19, 20]);
+});
+
+test('the amendments of 25 and 27 листопада land on their own days', () => {
+  const schedule = days(LATE);
+  assert.deepEqual(offHours(schedule, 11, 25, '1.1').slice(-2), [23, 24]);
+  assert.ok(offHours(schedule, 11, 27, '6.1').includes(14));
+});
+
+test('an amendment with no table before it is no table: 24 листопада, whose table is off the page', () => {
+  assert.equal(dayOf(11, 24) in days(LATE).fact, false);
+  assert.equal(hasChannelTable(LATE.filter((post) => post.id <= 1935), { since: 0 }), false);
+});

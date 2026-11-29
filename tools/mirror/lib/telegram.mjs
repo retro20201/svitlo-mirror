@@ -59,6 +59,15 @@ const TABLE_HEADER = /Години\s+відсутності\s+електропо
 const MIN_ROWS = 8;
 
 /**
+ * Хмельницький's amendment, six of them between 24 and 28 листопада 2026: «оновлено графік погодинних відключень (ГПВ) на
+ * 28 листопада (оновлено з 14:00). Додаткові години відсутності електроенергії: Підчерга 3.2 - 14:30-16:00». The rows are hours
+ * added to the day's table, not the table: none of them was read, so the app said 15:00 where the operator had said 14:30, and
+ * read as a table one row would have switched the other eleven queues back on. When all twelve are restated under the same
+ * heading (#1949, 28 листопада) it is the table again.
+ */
+const ADDED_HOURS = /Додаткові\s+години\s+відсутності/i;
+
+/**
  * A post withdrawing hours rather than adding them: "Графіки погодинних відключень … скасовано до
  * 14:00" (Харків), "застосування графіків погодинних відключень (ГПВ) не заплановано" and "…від
  * НЕК «Укренерго» НЕ НАДХОДИЛО" (Запоріжжя). Only ГПВ counts: the same channels cancel ГАВ, which
@@ -182,6 +191,10 @@ function parseVersion(post) {
       rows++;
     }
   }
+  if (rows > 0 && Object.keys(halves).length < NATIONAL_KEYS.length && ADDED_HOURS.test(text)) {
+    const delta = addedWindows(halves);
+    return delta.length ? { ...version, delta } : null;
+  }
   if (rows === 0 || (rows < MIN_ROWS && !TABLE_HEADER.test(text))) {
     const withdrawn = rows === 0 ? WITHDRAWN.exec(text) : null;
     if (!withdrawn) return null;
@@ -270,6 +283,21 @@ export function mergeVersions(list, { since = kyivDayStart() - DAY_SECONDS } = {
     queues: [...queues].sort(),
     update: update && (update.at === Date.parse(update.postedAt) ? update.postedAt : new Date(update.at).toISOString())
   };
+}
+
+/** The dark runs of an amendment's rows, as the `delta` `mergeVersions` adds to the day's table. */
+function addedWindows(halves) {
+  const delta = [];
+  for (const [key, slots] of Object.entries(halves)) {
+    for (let from = 0; from < 48; from++) {
+      if (slots[from] !== 'off') continue;
+      let to = from;
+      while (to < 48 && slots[to] === 'off') to++;
+      delta.push({ key, from, to, state: 'off' });
+      from = to;
+    }
+  }
+  return delta;
 }
 
 const RANK = { on: 0, possible: 1, off: 2 };
