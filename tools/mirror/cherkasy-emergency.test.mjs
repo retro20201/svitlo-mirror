@@ -51,6 +51,28 @@ test('the operator saying the ГАВ are over ends them', () => {
   assert.equal(own('2026-11-03T05:00:00Z', lifted).active, false);
 });
 
+// @pat_cherkasyoblenergo/2102, 2 December 2026, 10:02 UTC, its first two paragraphs in the operator's words. Read as an order,
+// it put «Аварійні відключення» over the region from 12:02 Kyiv until midnight (a letter from queue 6.1 at 22:02).
+const BOTS = post(2102, '2026-12-02T10:02:07+00:00', '\u200b\u200b💡Відключення світла для бізнесу: «ЧЕРКАСИОБЛЕНЕРГО» запускає окремі чат-боти для непобутових споживачів\n\nАТ «ЧЕРКАСИОБЛЕНЕРГО» запроваджує окремі чат-боти в Telegram та Viber для непобутових споживачів. Через них бізнес зможе отримувати інформацію про планові й аварійні відключення електроенергії та дізнаватися черги відповідно до графіків погодинних та аварійних відключень.\n\nНовий сервіс дозволить швидко отримувати потрібні відомості без пошуку на сайті Товариства чи дзвінків до кол-центру.');
+
+test('a post about chat-bots that names «планові й аварійні відключення» among the kinds is no order', () => {
+  assert.equal(own('2026-12-02T10:05:00Z', [BOTS]).active, false);
+  assert.equal(own('2026-12-02T20:02:00Z', [BOTS]).active, false, 'the hour of the letter');
+});
+
+test('such a post under an order neither renews it nor ends it', () => {
+  const order = post(2101, '2026-12-02T06:00:00+00:00', POSTS.find((p) => p.id === 1951).text);
+  const during = own('2026-12-02T12:00:00Z', [order, BOTS]);
+  assert.equal(during.active, true);
+  assert.equal(during.since, '2026-12-02T06:00:00+00:00', 'the order\'s own hour, not the later post\'s');
+  assert.equal(own('2026-12-02T19:00:00Z', [order, BOTS]).active, false, 'thirteen hours after the order');
+});
+
+test('the two kinds side by side are an order where the sentence says they are in force (wording not seen yet)', () => {
+  const both = post(2200, '2026-12-05T08:00:00+00:00', 'У Черкаській області діють графіки погодинних та аварійних відключень.');
+  assert.equal(own('2026-12-05T09:00:00Z', [both]).active, true);
+});
+
 test('Черкащина puts today into fact.emergency and leaves the table as the operator published it', async () => {
   const now = at('2026-11-03T06:20:00Z');
   const today = kyivDayStart(now);
