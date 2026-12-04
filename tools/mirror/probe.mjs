@@ -129,7 +129,7 @@ async function probe(region) {
  * page from real ДТЕК data in the markup an operator would use, and asserts the signals fire.
  */
 async function selfTest() {
-  const url = 'https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/kyiv.json';
+  const url = 'https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/kyiv.json';
   const payload = await (await fetch(url, { headers: { 'user-agent': UA } })).json();
   const preset = payload.preset;
   const queues = Object.keys(preset.data).slice(0, 12);

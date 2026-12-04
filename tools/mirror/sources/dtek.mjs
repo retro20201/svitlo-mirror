@@ -15,8 +15,8 @@ import { combine, fetchYasno } from './yasno.mjs';
  * The payload is already in canonical shape — it *is* the shape the canonical format was modelled
  * on — so this adapter validates and passes it through rather than transforming it.
  */
-const UPSTREAM = 'https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data';
-const HEAD = 'https://api.github.com/repos/Baskerville42/outage-data-ua/commits/main';
+const UPSTREAM = 'https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data';
+const HEAD = 'https://api.github.com/repos/uapowerguardkit/outage-data-ua/commits/main';
 
 /**
  * Where to read this cycle's files: the upstream's newest commit, by its hash.
@@ -34,7 +34,7 @@ export async function upstreamBase(get = getText, now = Date.now()) {
   try {
     const sha = String(await get(HEAD, { headers: { accept: 'application/vnd.github.sha' }, retries: 0, timeoutMs: 8000 })).trim();
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`not a commit hash: ${sha.slice(0, 40)}`);
-    pinned = { at: now, base: `https://raw.githubusercontent.com/Baskerville42/outage-data-ua/${sha}/data` };
+    pinned = { at: now, base: `https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/${sha}/data` };
     return pinned.base;
   } catch {
     return UPSTREAM;

@@ -73,13 +73,13 @@ test('outage-data-ua is read at its newest commit, past the raw cache, and by br
   const sha = 'c89ea99d615f0123456789abcdef0123456789ab';
   const asked = [];
   const base = await upstreamBase(async (url, options) => { asked.push([url, options.headers.accept]); return sha + '\n'; }, 1_000_000_000);
-  assert.equal(base, `https://raw.githubusercontent.com/Baskerville42/outage-data-ua/${sha}/data`);
-  assert.deepEqual(asked, [['https://api.github.com/repos/Baskerville42/outage-data-ua/commits/main', 'application/vnd.github.sha']]);
+  assert.equal(base, `https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/${sha}/data`);
+  assert.deepEqual(asked, [['https://api.github.com/repos/uapowerguardkit/outage-data-ua/commits/main', 'application/vnd.github.sha']]);
   // Within the minute the same hash serves every region, without asking again.
   assert.equal(await upstreamBase(async () => { throw new Error('asked twice'); }, 1_000_030_000), base);
   // Later, a failed lookup falls back to the branch path.
   assert.equal(
     await upstreamBase(async () => { throw new Error('403 rate limited'); }, 1_000_200_000),
-    'https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data'
+    'https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data'
   );
 });
