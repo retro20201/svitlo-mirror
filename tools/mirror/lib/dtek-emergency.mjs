@@ -47,6 +47,25 @@ const ACCIDENT = [
   /аварійн\S*\s+відключен/iu,
   /графіки\s+(?:відключень\s+)?(?:\S+\s+){0,4}?(?:тимчасово|наразі)\s+не\s+діють/iu
 ];
+// The kinds of outages named side by side are how a channel describes a service, not an order: «бізнес зможе отримувати інформацію
+// про планові й аварійні відключення електроенергії та дізнаватися черги відповідно до графіків погодинних та аварійних відключень»
+// (@pat_cherkasyoblenergo, 2 December 2026, 10:02 UTC — chat-bots for business). Read as an order, that post put «Аварійні
+// відключення» over the whole of Черкащина for its twelve hours, with nothing but the hourly schedule in force. A pair still
+// counts where its sentence says it is in force — «діють графіки погодинних та аварійних відключень».
+const KINDS_PAIRED = /(?:планов|погодинн|стабілізаційн)\S*\s+(?:й|і|та|чи|або)\s+$/iu;
+const IN_FORCE = /застосов|запроваджен|введен|діють|діятим|трива|фіксу/iu;
+
+/** Whether a post says of itself that emergency outages are on — not merely names them among the kinds there are. */
+function saysAccident(text) {
+  if (ACCIDENT[1].test(text)) return true;
+  for (const said of text.matchAll(new RegExp(ACCIDENT[0].source, 'giu'))) {
+    if (!KINDS_PAIRED.test(text.slice(0, said.index))) return true;
+    const from = Math.max(...['.', '!', '?', '\n'].map((stop) => text.lastIndexOf(stop, said.index))) + 1;
+    const rest = text.slice(said.index).search(/[.!?\n]/u);
+    if (IN_FORCE.test(text.slice(from, rest < 0 ? text.length : said.index + rest))) return true;
+  }
+  return false;
+}
 // The short form some oblenergo channels use for an order: «О 14:00 ГАВ введені в повному обсязі (для 1-10 черг)», «О 17:09 введено ГАВ
 // для 6-10 черг», «О 10:28 додатково введено ГАВ для 6-10 черг» (@SumyEnergo, 8–9 November 2026). Not «не введено ГАВ».
 const GAV_APPLIED = /(?<![\p{L}])ГАВ\s+(?:введен|застосов|запроваджен)\S*|(?<![Нн]е\s)(?:введен|застосов|запроваджен)\S*\s+(?:додатково\s+)?ГАВ(?![\p{L}])/iu;
@@ -203,7 +222,7 @@ function* wordsOf(posts, { now, area, maxAgeMs, skip }) {
     if (skip && skip.test(text.slice(0, ADDRESS_HEAD_CHARS))) continue;
     const ended = ENDED.some((pattern) => pattern.test(text));
     const blackout = area === 'own' ? BLACKOUT.exec(text) : null;
-    if (APPLIED.test(text) || STATED.test(text) || GAV_APPLIED.test(text) || ACCIDENT.some((pattern) => pattern.test(text)) || blackout) {
+    if (APPLIED.test(text) || STATED.test(text) || GAV_APPLIED.test(text) || saysAccident(text) || blackout) {
       const said = blackout ? blackout[1].trim().replace(/\s+/g, ' ') : null;
       const stated = DISTRICTS_STATED.exec(text)?.[1].trim().replace(/\s+/g, ' ') ?? null;
       yield { post, applied: true, ended, note: districtsOf(text) ?? stated ?? said ?? (area === 'own' ? addresseeOf(text) : null) };
