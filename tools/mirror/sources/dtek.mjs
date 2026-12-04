@@ -81,6 +81,27 @@ export function shape(payload, region) {
   };
 }
 
+/**
+ * Why a copy is not taken: it is an older look at ДТЕК's site than the one phones already have. `null` when it may be.
+ *
+ * `lastUpdated` is the moment the upstream's run read the site, so a copy can only be later than the one before it. On
+ * 4 грудня 2026 a new repository appeared under the name outage-data-ua had left, with a snapshot of 30 листопада: it was
+ * whole, it passed `validate`, and from 15:06 to 17:34 Київщина and Одеса were served a table five days old with nothing
+ * for today, and no line of the log said so. Refused, such a copy fails the region: what phones have stays, marked stale,
+ * and where YASNO carries the region it is served from there.
+ *
+ * An hour's step is let through: a read by branch may meet the raw cache, and a copy YASNO alone made is stamped with the
+ * hour it was made, not read. A stamp from the future measures nothing and refuses nothing.
+ */
+const STEP_BACK_MS = 60 * 60 * 1000;
+export function wentBack(snapshot, previous, now = Date.now()) {
+  const had = Date.parse(previous?.lastUpdated ?? '');
+  const got = Date.parse(snapshot?.lastUpdated ?? '');
+  if (!Number.isFinite(had) || !Number.isFinite(got) || had > now + 10 * 60 * 1000) return null;
+  if (had - got <= STEP_BACK_MS) return null;
+  return `outage-data-ua went back: its copy was read ${snapshot.lastUpdated}, the one published ${previous.lastUpdated}`;
+}
+
 async function fetchUpstream(region) {
   const file = REGION_FILES[region.id];
   if (!file) throw new Error(`dtek adapter has no file for "${region.id}"`);
@@ -89,6 +110,8 @@ async function fetchUpstream(region) {
 
   const problems = validate(snapshot);
   if (problems.length) throw new Error(problems.join('; '));
+  const back = wentBack(snapshot, region.previous);
+  if (back) throw new Error(back);
   return snapshot;
 }
 
