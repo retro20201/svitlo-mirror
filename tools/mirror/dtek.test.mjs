@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shape, upstreamBase, freshest } from './sources/dtek.mjs';
+import { shape, upstreamBase } from './sources/dtek.mjs';
 import { validate } from './lib/canonical.mjs';
 import { REGIONS } from './regions.mjs';
 
@@ -81,62 +81,5 @@ test('outage-data-ua is read at its newest commit, past the raw cache, and by br
   assert.equal(
     await upstreamBase(async () => { throw new Error('403 rate limited'); }, 1_000_200_000),
     'https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data'
-  );
-});
-
-// 4 грудня 2026, 07:30 Київ: outage-data-ua last written the evening before, its authors' live mirror that morning.
-const region = REGIONS.find((r) => r.id === 'kyiv-region');
-const copy = (lastUpdated, update, day) => ({
-  regionId: 'kyiv-region',
-  lastUpdated,
-  fact: { data: { [day]: { 'GPV1.2': hours({ 1: 'no', 2: 'no' }) } }, update, today: day },
-  preset: { sch_names: { 'GPV1.2': 'Черга 1.2' }, time_zone: timeZone, data: { 'GPV1.2': week({ 10: 'maybe' }) } }
-});
-const evening = () => copy('2026-12-03T19:16:18.707Z', '03.12.2026 16:32', 1796248800);
-const morning = () => copy('2026-12-04T05:16:06.222Z', '04.12.2026 06:05', 1796335200);
-const at = Date.parse('2026-12-04T05:30:00Z');
-
-test('a copy outage-data-ua has just written is served without asking the live mirror', async () => {
-  const lines = [];
-  const served = await freshest(region, {
-    main: async () => morning(), live: async () => { throw new Error('asked'); }, now: Date.parse('2026-12-04T05:20:00Z'), log: (line) => lines.push(line)
-  });
-  assert.equal(served.fact.update, '04.12.2026 06:05');
-  assert.deepEqual(lines, []);
-});
-
-test('outage-data-ua ten hours behind: the live mirror\'s later look at the site is served', async () => {
-  const lines = [];
-  const served = await freshest(region, { main: async () => evening(), live: async () => morning(), now: at, log: (line) => lines.push(line) });
-  assert.equal(served.fact.update, '04.12.2026 06:05');
-  assert.deepEqual(Object.keys(served.fact.data), ['1796335200'], 'today\'s table, which outage-data-ua did not have');
-  assert.match(lines[0], /^kyiv-region: outage-data-ua was last written 2026-12-03T19:16:18\.707Z; serving the live mirror's of 2026-12-04T05:16:06\.222Z$/);
-});
-
-test('a live mirror that is older, broken or silent changes nothing', async () => {
-  const lines = [];
-  const log = (line) => lines.push(line);
-  const older = await freshest(region, { main: async () => morning(), live: async () => evening(), now: Date.parse('2026-12-04T09:00:00Z'), log });
-  assert.equal(older.fact.update, '04.12.2026 06:05');
-  assert.deepEqual(lines, [], 'an older copy is passed over in silence');
-
-  const broken = await freshest(region, { main: async () => evening(), live: async () => ({ ...morning(), preset: null }), now: at, log });
-  assert.equal(broken.fact.update, '03.12.2026 16:32');
-  assert.match(lines[0], /^kyiv-region: the live mirror's copy is invalid/);
-
-  const silent = await freshest(region, { main: async () => evening(), live: async () => { throw new Error('HTTP 404'); }, now: at, log });
-  assert.equal(silent.fact.update, '03.12.2026 16:32');
-  assert.equal(lines[1], 'kyiv-region: live mirror failed: HTTP 404');
-});
-
-test('outage-data-ua not answering at all: the live mirror serves, and with both gone the first error stands', async () => {
-  const lines = [];
-  const log = (line) => lines.push(line);
-  const served = await freshest(region, { main: async () => { throw new Error('HTTP 500'); }, live: async () => morning(), now: at, log });
-  assert.equal(served.fact.update, '04.12.2026 06:05');
-  assert.equal(lines[0], 'kyiv-region: outage-data-ua failed (HTTP 500); serving the live mirror\'s of 2026-12-04T05:16:06.222Z');
-  await assert.rejects(
-    freshest(region, { main: async () => { throw new Error('HTTP 500'); }, live: async () => { throw new Error('HTTP 404'); }, now: at, log }),
-    /HTTP 500/
   );
 });

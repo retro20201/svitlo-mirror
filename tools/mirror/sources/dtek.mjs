@@ -41,50 +41,6 @@ export async function upstreamBase(get = getText, now = Date.now()) {
   }
 }
 
-/**
- * The upstream's authors' second copy, read when the first has not been written for a while.
- *
- * On 3 грудня 2026 at 21:18 outage-data-ua stopped: its run still read ДТЕК's pages every five minutes and failed
- * at the commit, for ten hours and more. Київ and Дніпро stood on YASNO; Київщина and Одеса, which nothing else
- * carries, had no table for 4 грудня while ДТЕК's site showed one. The authors put the same files, from the same
- * parser, into `outage-data-ua-live` that morning. A copy is the newer one by `lastUpdated` — the moment its run
- * looked at the site, the same for every region of a run.
- */
-const LIVE = 'https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua-live/main/data';
-const STALE_AFTER_MS = 20 * 60 * 1000;
-const readAt = (payload) => Date.parse(payload?.lastUpdated ?? '') || 0;
-
-/**
- * The region's payload: outage-data-ua's, or the live mirror's where that one is the later look at ДТЕК's site.
- * The second copy is asked for only when the first failed or is older than twenty minutes, and is served only if
- * it is whole — a broken or older one changes nothing. `main` and `live` are the two reads.
- */
-export async function freshest(region, { main, live, now = Date.now(), log = (line) => console.log(`[dtek-live] ${line}`) }) {
-  let first = null;
-  let failure = null;
-  try {
-    first = await main();
-  } catch (error) {
-    failure = error instanceof Error ? error : new Error(String(error));
-  }
-  if (first && now - readAt(first) < STALE_AFTER_MS) return first;
-  try {
-    const second = await live();
-    if (readAt(second) > readAt(first)) {
-      const problems = validate(shape(second, region));
-      if (!problems.length) {
-        log(`${region.id}: outage-data-ua ${first ? `was last written ${first.lastUpdated}` : `failed (${failure.message})`}; serving the live mirror's of ${second.lastUpdated}`);
-        return second;
-      }
-      log(`${region.id}: the live mirror's copy is invalid (${problems.join('; ')})`);
-    }
-  } catch (error) {
-    log(`${region.id}: live mirror failed: ${error.message}`);
-  }
-  if (!first) throw failure;
-  return first;
-}
-
 const REGION_FILES = {
   kyiv: 'kyiv',
   'kyiv-region': 'kyiv-region',
@@ -129,10 +85,7 @@ async function fetchUpstream(region) {
   const file = REGION_FILES[region.id];
   if (!file) throw new Error(`dtek adapter has no file for "${region.id}"`);
 
-  const snapshot = shape(await freshest(region, {
-    main: async () => getJSON(`${await upstreamBase()}/${file}.json`),
-    live: () => getJSON(`${LIVE}/${file}.json`, { retries: 0, timeoutMs: 8000 })
-  }), region);
+  const snapshot = shape(await getJSON(`${await upstreamBase()}/${file}.json`), region);
 
   const problems = validate(snapshot);
   if (problems.length) throw new Error(problems.join('; '));
