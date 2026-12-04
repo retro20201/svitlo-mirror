@@ -58,11 +58,26 @@ export function hoursFromHalves(halves) {
 }
 
 /**
+ * A collection's entries, in either shape the service answers with.
+ *
+ * The same address comes back as `hydra:member` or as a bare list, and the Accept header does not
+ * decide which: on 4 грудня 2026 nine requests in a row from the server got the bare list while
+ * the laptop, asking the same way, got hydra. Read as hydra only, a bare list was "no picture
+ * today", and Волинь's day was published away and back fourteen times that day. A third
+ * shape is not "no picture" either: it fails the region, which keeps the last good copy.
+ */
+export function membersOf(payload, what) {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.['hydra:member'])) return payload['hydra:member'];
+  throw new Error(`${what} came back as neither a list nor hydra:member`);
+}
+
+/**
  * The archive's entry for a published file. `dateGraph` and `dateCreate` are Kyiv wall-clock
  * times labelled `+00:00`, so their digits are read as they stand and never converted.
  */
 export function archiveEntry(archive, path) {
-  return (archive['hydra:member'] ?? [])
+  return membersOf(archive, 'archive_gpv_graphs')
     .filter((entry) => entry.imageUrl?.contentUrl === path || entry.imageMobileUrl?.contentUrl === path)
     .sort((a, b) => String(b.dateCreate).localeCompare(String(a.dateCreate)))[0] ?? null;
 }
@@ -79,7 +94,7 @@ export async function fetchRegion(region) {
   const paths = [];
   for (const key of ['pw_gpv_image_today', 'pw_gpv_image_tomorrow']) {
     const options = await getJSON(`${HOST}/api/options?option_key=${key}`);
-    const value = options['hydra:member']?.[0]?.value ?? '';
+    const value = membersOf(options, key)[0]?.value ?? '';
     // The operator's page shows a picture only when the value is longer than one character.
     if (value.length > 1 && !paths.includes(value)) paths.push(value);
   }

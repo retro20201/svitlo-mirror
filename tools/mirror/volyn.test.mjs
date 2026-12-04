@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { halvesFromPicture, hoursFromHalves, archiveEntry } from './sources/volyn.mjs';
+import { halvesFromPicture, hoursFromHalves, archiveEntry, membersOf } from './sources/volyn.mjs';
 import { kyivDayStart } from './lib/canonical.mjs';
 
 // Pictures as Волиньобленерго published them (api-voe-poweron.inneti.net archive): 3 грудня 2025
@@ -71,3 +71,31 @@ function blankPng(width, height) {
     chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))
   ]);
 }
+
+// 4 грудня 2026, 19:59 Київ: the same two addresses, asked the same way, as the server and the laptop got them.
+const option = { id: 7, option_key: 'pw_gpv_image_today', value: '/media/2026/12/6b12f3afac3ee_GPV.png', date: '2026-12-04T19:07:03+00:00', name: '', optionKey: 'pw_gpv_image_today' };
+const entry = {
+  id: 763, dateCreate: '2026-12-04T19:09:03+00:00', dateGraph: '2026-12-04T00:00:00+00:00',
+  imageUrl: { id: 771, contentUrl: '/media/2026/12/6b12f3afac3ee_GPV.png' },
+  imageMobileUrl: { id: 771, contentUrl: '/media/2026/12/6b12f3afac3ee_GPV.png' }
+};
+
+test('the day\'s picture is named the same in a bare list and in hydra:member', () => {
+  const bare = [option];
+  const hydra = { '@type': 'hydra:Collection', 'hydra:member': [{ '@id': '/api/options/7', '@type': 'Options', ...option }], 'hydra:totalItems': 1 };
+  assert.equal(membersOf(bare, 'pw_gpv_image_today')[0].value, '/media/2026/12/6b12f3afac3ee_GPV.png');
+  assert.equal(membersOf(hydra, 'pw_gpv_image_today')[0].value, '/media/2026/12/6b12f3afac3ee_GPV.png');
+  assert.deepEqual(membersOf([], 'pw_gpv_image_tomorrow'), [], 'an empty list is an answer: no such option');
+});
+
+test('the archive dates the picture in either shape', () => {
+  const path = '/media/2026/12/6b12f3afac3ee_GPV.png';
+  assert.equal(archiveEntry([entry], path).dateCreate, '2026-12-04T19:09:03+00:00');
+  assert.equal(archiveEntry({ 'hydra:member': [entry] }, path).dateGraph, '2026-12-04T00:00:00+00:00');
+});
+
+test('an answer in neither shape fails the read instead of passing for a day without a picture', () => {
+  assert.throws(() => membersOf({ message: 'Too Many Requests' }, 'pw_gpv_image_today'), /^Error: pw_gpv_image_today came back as neither a list nor hydra:member$/);
+  assert.throws(() => membersOf(null, 'pw_gpv_image_today'), /neither a list nor hydra:member/);
+  assert.throws(() => archiveEntry({ 'hydra:member': 'x' }, '/media/a.png'), /^Error: archive_gpv_graphs came back as neither a list nor hydra:member$/);
+});
