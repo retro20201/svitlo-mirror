@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shape, upstreamBase } from './sources/dtek.mjs';
+import { shape, upstreamBase, wentBack } from './sources/dtek.mjs';
 import { validate } from './lib/canonical.mjs';
 import { REGIONS } from './regions.mjs';
 
@@ -82,4 +82,34 @@ test('outage-data-ua is read at its newest commit, past the raw cache, and by br
     await upstreamBase(async () => { throw new Error('403 rate limited'); }, 1_000_200_000),
     'https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data'
   );
+});
+
+// 4 грудня 2026, 15:06 Київ: under the name outage-data-ua had left, a snapshot of 30 листопада.
+test('a copy read days before the one already published is refused, in words the log can be searched for', () => {
+  const published = { lastUpdated: '2026-12-04T12:45:01.676Z' };
+  const snapshot = { lastUpdated: '2026-11-30T08:21:05.556Z' };
+  assert.equal(
+    wentBack(snapshot, published, Date.parse('2026-12-04T13:06:00Z')),
+    'outage-data-ua went back: its copy was read 2026-11-30T08:21:05.556Z, the one published 2026-12-04T12:45:01.676Z'
+  );
+});
+
+test('a later copy, the same copy and a step of minutes are taken', () => {
+  const now = Date.parse('2026-12-04T13:06:00Z');
+  const published = { lastUpdated: '2026-12-04T12:45:01.676Z' };
+  assert.equal(wentBack({ lastUpdated: '2026-12-04T12:58:40.000Z' }, published, now), null);
+  assert.equal(wentBack({ lastUpdated: '2026-12-04T12:45:01.676Z' }, published, now), null, 'a frozen upstream is old, not gone back');
+  // The raw cache on a read by branch, or a copy YASNO alone made and stamped with its own hour.
+  assert.equal(wentBack({ lastUpdated: '2026-12-04T12:31:00.000Z' }, published, now), null);
+  assert.equal(wentBack({ lastUpdated: '2026-12-04T11:46:00.000Z' }, published, now), null);
+  assert.match(wentBack({ lastUpdated: '2026-12-04T11:44:00.000Z' }, published, now), /went back/);
+});
+
+test('nothing to measure against refuses nothing: no file yet, no stamp, a stamp from the future', () => {
+  const now = Date.parse('2026-12-04T13:06:00Z');
+  const snapshot = { lastUpdated: '2026-11-30T08:21:05.556Z' };
+  assert.equal(wentBack(snapshot, null, now), null);
+  assert.equal(wentBack(snapshot, { fact: {} }, now), null);
+  assert.equal(wentBack({ fact: {} }, { lastUpdated: '2026-12-04T12:45:01.676Z' }, now), null);
+  assert.equal(wentBack(snapshot, { lastUpdated: '2026-12-05T09:00:00.000Z' }, now), null, 'or a wrong stamp would lock the region for good');
 });
