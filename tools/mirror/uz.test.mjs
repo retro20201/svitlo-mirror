@@ -128,3 +128,17 @@ test('the trial region: its page is asked once and comes out as a snapshot the a
   assert.equal(hasSchedule(snapshot), true);
   assert.equal(statusFor(region, snapshot), 'live');
 });
+
+test('«Без ГПВ» under an interval is nobody; beside a queue it is still a word not known', () => {
+  // Київщина, 5 грудня 2026, as the page stood that day.
+  const DEC_5 = new Date('2026-12-05T15:50:00Z');
+  const day = kyivDayStart(DEC_5);
+  const fact = factOf(parseAnnouncement(page('<p>5 грудня</p>', table(
+    ['00-00 06-00', '06-00 08-00', '08-00 11-30', '11-30 12-00', '12-00 15-00', '15-00 18-30', '18-30 20-00', '20-00 22-00', '22-00 24-00'],
+    ['Без ГПВ', '3(1,2)', '5(1,2) 6(1,2)', '1(1,2) 2(1,2)', '1(1,2) 2(1,2) 6(2)', '2(2) 3(1,2) 4(1,2)', '4(2) 5(1,2) 6(1,2)', '5(1,2) 6(1,2)', '1(1,2) 2(1)']
+  ))), DEC_5);
+  assert.equal(row(fact, day, '1.1'), '...........>XXX.......XX');
+  assert.equal(row(fact, day, '3.1'), '......XX.......XXX<.....');
+  assert.equal(row(fact, day, '2.2'), '...........>XXXXXX<.....');
+  assert.throws(() => parseAnnouncement(page('<p>5 грудня</p>', table(['00-00 06-00'], ['Без ГПВ 3(1)']))), /«Без ГПВ 3\(1\)» is not a list of queues/);
+});

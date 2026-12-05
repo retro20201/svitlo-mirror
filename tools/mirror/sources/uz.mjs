@@ -75,8 +75,16 @@ function minutes(time) {
 }
 
 /** «3(1) 4(1,2)» → ['3.1', '4.1', '4.2']; «-» and an empty cell → nobody. */
+/**
+ * «Без ГПВ» under an interval is nobody, as «-» is: Київщина's table of 5 грудня 2026 opened with «00-00 06-00 | Без ГПВ».
+ * Not known as a word, it refused the page from that midnight on, and the table of the evening before stayed published
+ * with night hours the operator had taken back.
+ */
+const NOBODY = /^без\s+ГПВ$/iu;
+
 function queuesOf(cell) {
   const queues = [];
+  if (NOBODY.test(cell.trim())) return queues;
   const rest = cell.replace(/([1-6])\s*\(\s*([12])(?:\s*[,.]\s*([12]))?\s*\)/g, (_, queue, first, second) => {
     for (const sub of [first, second]) if (sub && !queues.includes(`${queue}.${sub}`)) queues.push(`${queue}.${sub}`);
     return ' ';
