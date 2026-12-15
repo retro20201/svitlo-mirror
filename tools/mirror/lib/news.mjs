@@ -163,8 +163,8 @@ export const MAX_NEAR_SENDS = 3;
 export const MAX_NIGHT_SENDS = 3;
 export const MAX_SHEET_SENDS = 3;
 /**
- * Only the first three of a queue-day ring; the rest arrive quietly — but for an outage a change brings near (`near`), which
- * rings by day whatever its number. On 21 листопада 2026 Полтавщина's twelve queues had five alerts each and one with a sound:
+ * Only the first three of a queue-day ring; the rest arrive without a sound, as a banner all the same (`buildMessage`) — but
+ * for an outage a change brings near (`near`), which rings by day whatever its number. On 21 листопада 2026 Полтавщина's twelve queues had five alerts each and one with a sound:
  * the operator revised the day eight to ten times, the three were gone by morning, and a man wrote that the alerts do not come.
  */
 export const SOUNDED_SENDS = 3;
@@ -639,7 +639,8 @@ function collapseId(event) {
 
 /**
  * How an alert is delivered: 'night' (quiet, see `isNight`), 'time-sensitive' for an emergency, 'active' for the first
- * `SOUNDED_SENDS` that rang by day and for an outage brought near, 'passive' after.
+ * `SOUNDED_SENDS` that rang by day and for an outage brought near, 'passive' after. This is what the ledger counts by;
+ * what APNs is told is `buildMessage`'s, where a day's 'passive' is a banner without a sound.
  */
 export function levelOf(event, now = new Date()) {
   if (isNight(now)) return 'night';
@@ -670,7 +671,13 @@ export function buildMessage(event, text, now = new Date()) {
   const linked = queue ?? own;
   const link = `svitlo://day?region=${encodeURIComponent(region)}` +
     `${linked !== null ? `&queue=${encodeURIComponent(linked)}` : ''}&day=${day}`;
-  const level = levelOf(event, now) === 'night' ? 'passive' : levelOf(event, now);
+  // By day every alert is a banner. APNs' `passive` puts an alert in the list without one and leaves the screen dark, and the
+  // day's fourth change onward went unseen: on 15 грудня 2026 Івано-Франківськ's 1.2 was revised at 14:48, its fourth alert
+  // left at 14:53 and nobody saw it, beside another app's banner about the same change. Past the first three it comes
+  // without a sound, which is all that sets it apart. Only the night's stay in the list.
+  const kind = levelOf(event, now);
+  const level = kind === 'night' ? 'passive' : kind === 'passive' ? 'active' : kind;
+  const rings = kind === 'active' || kind === 'time-sensitive';
   return {
     message: {
       ...(own !== null && !event.topic ? { condition: ownEmergencyCondition(region, own) } : { topic }),
@@ -693,7 +700,7 @@ export function buildMessage(event, text, now = new Date()) {
         payload: {
           aps: {
             alert: { title: text.title, subtitle: text.subtitle, body: text.body },
-            ...(level === 'passive' ? {} : { sound: 'default' }),
+            ...(rings ? { sound: 'default' } : {}),
             'thread-id': `${region}.${day}`,
             'content-available': 1,
             'interruption-level': level

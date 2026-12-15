@@ -166,7 +166,9 @@ function line(mode, key, kind, outcome, text = null) {
 
 const spoken = (message) => {
   const aps = message.message.apns.payload.aps;
-  return { level: aps['interruption-level'], ...aps.alert };
+  // A day's alert past the third is 'active' too, a banner, and only the sound is missing: the log says which it was.
+  const level = aps['interruption-level'];
+  return { level: level === 'passive' || aps.sound ? level : `${level}, no sound`, ...aps.alert };
 };
 
 /**

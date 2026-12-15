@@ -467,10 +467,11 @@ test('one alert per quarter hour, the latest state after it, sound on three, qui
   const fourth = (step(60, plan('07:00-16:00')), step(62, plan('07:00-16:00')));
   const fifth = (step(80, plan('07:00-17:00')), step(82, plan('07:00-17:00')));
   for (const quiet of [fourth[0], fifth[0]]) {
+    // Without a sound, and a banner all the same: `passive` would leave it in the list, unseen.
     assert.equal(quiet.message.message.apns.payload.aps.sound, undefined);
-    assert.equal(quiet.message.message.apns.payload.aps['interruption-level'], 'passive');
+    assert.equal(quiet.message.message.apns.payload.aps['interruption-level'], 'active');
   }
-  // The sixth to the last of the day's: sent, in the list, without a sound.
+  // The sixth to the last of the day's: sent, a banner, without a sound.
   let minute = 100;
   let hour = 18;
   for (let n = 6; n <= MAX_SENDS; n++, minute += 20, hour++) {
