@@ -32,13 +32,13 @@
  },
  "kyiv": {
   "shape": "flat",
-  "streets": 2796,
-  "built": 2796,
-  "addresses": 53221,
+  "streets": 2897,
+  "built": 2897,
+  "addresses": 51478,
   "lines": true,
-  "multiLine": 1141,
+  "multiLine": 28,
   "aliases": true,
-  "aliasKeys": 1061
+  "aliasKeys": 1072
  },
  "kyiv-region": {
   "shape": "nested",
