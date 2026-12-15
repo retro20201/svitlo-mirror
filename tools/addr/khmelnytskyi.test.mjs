@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { queueKey, houseList, assignHouse, mergeHouse, splitLines, MAX_LINES, parseWorkbook, stableList, writeRegion, outputDir }
+import { queueKey, houseList, assignHouse, mergeHouse, splitLines, MAX_LINES, parseWorkbook, stableList, writeRegion, outputDir, listedWorkbooks }
   from './build-khmelnytskyi.mjs';
 
 test('a черга is read out of the operator\'s wording', () => {
@@ -237,4 +237,39 @@ test('a house on more черги than a building has lines is withheld, not offe
   const { single, lines } = splitLines({ 1: tooMany, 2: ['GPV1.1', 'GPV2.2'], 3: ['GPV5.1'] });
   assert.deepEqual(lines, { 2: ['GPV1.1', 'GPV2.2'] });
   assert.deepEqual(single, { 3: 'GPV5.1' });
+});
+
+// The operator's page as it stood on 2026-12-15, cut down to its links: six РЕМ, of which only
+// Хмельницький is split into households and businesses, each as a PDF and a workbook.
+const LISTING = `
+<li><a href="/Content/Uploads/GPV6/pdf/Черги_на_відключення_Городоцький_РЕМ_07122026.pdf">Городоцький РЕМ</a> (.pdf)</li>
+<li><a href="/Content/Uploads/GPV6/xls/Черги_на_відключення_Городоцький_РЕМ_07122026.xlsx">Городоцький РЕМ</a> (.xlsx)</li>
+<li><a href="/Content/Uploads/GPV6/xls/Черги_на_відключення_Камянець_Подільський_РЕМ_07122026.xlsx">Кам'янець-Подільський РЕМ</a> (.xlsx)</li>
+<li><a href="/Content/Uploads/GPV6/xls/Черги_на_відключення_Хмельницький_РЕМ_непобут_07122026.xlsx">непобутові споживачі</a> (.xlsx)</li>
+<li><a href="/Content/Uploads/GPV6/xls/Черги_на_відключення_Хмельницький_РЕМ_побут_07122026.xlsx">побутові споживачі</a> (.xlsx)</li>
+<li><a href="/post/prognoz-gpv-na-15-grudnja.html">Прогноз</a></li>`;
+
+test('the workbooks to read are the ones the operator\'s page links to', () => {
+  const found = listedWorkbooks(LISTING);
+  assert.deepEqual(found.map((hit) => hit.rem), ['Городоцький', 'Камянець Подільський', 'Хмельницький']);
+  assert.deepEqual([...new Set(found.map((hit) => hit.date))], ['2026-12-07']);
+  // Businesses are not what the app is asked about, and a PDF is not a workbook.
+  assert.ok(found.every((hit) => !decodeURI(hit.url).includes('непобут') && hit.url.endsWith('.xlsx')));
+  assert.equal(decodeURI(found[1].url),
+    'https://hoe.com.ua/Content/Uploads/GPV6/xls/Черги_на_відключення_Камянець_Подільський_РЕМ_07122026.xlsx');
+});
+
+test('of two sets on the page the one in force is read, whatever the year', () => {
+  const both = LISTING + `
+<a href="/Content/Uploads/GPV6/xls/Черги_на_відключення_Хмельницький_РЕМ_побут_01102026.xlsx">жовтень</a>
+<a href="/Content/Uploads/GPV6/xls/%D0%A7%D0%B5%D1%80%D0%B3%D0%B8_%D0%BD%D0%B0_%D0%B2%D1%96%D0%B4%D0%BA%D0%BB%D1%8E%D1%87%D0%B5%D0%BD%D0%BD%D1%8F_%D0%93%D0%BE%D1%80%D0%BE%D0%B4%D0%BE%D1%86%D1%8C%D0%BA%D0%B8%D0%B9_%D0%A0%D0%95%D0%9C_15012027.xlsx">січень</a>`;
+  const found = Object.fromEntries(listedWorkbooks(both).map((hit) => [hit.rem, hit.date]));
+  assert.equal(found['Хмельницький'], '2026-12-07');
+  // A link written percent-encoded is the same file; and 15.01.2027 is later than 07.12.2026,
+  // which comparing the digits as the name writes them (day first) would get wrong.
+  assert.equal(found['Городоцький'], '2027-01-15');
+});
+
+test('a page without the links names nothing, so the run stops instead of emptying the region', () => {
+  assert.deepEqual(listedWorkbooks('<html><body>Технічні роботи</body></html>'), []);
 });

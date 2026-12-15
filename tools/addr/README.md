@@ -65,14 +65,21 @@ would otherwise replace a good region with an empty one (`--allow-emptied` if it
 `<region>.old/` out of commits and deploys, though both sit under `firebase/public`.
 
     node tools/addr/build-khmelnytskyi.mjs                    # Хмельницька, from the operator's XLSX
-    node tools/addr/build-khmelnytskyi.mjs --only Шепетівський   # check one РЕМ, into a temp dir
+    node tools/addr/build-khmelnytskyi.mjs --only Шепетівський   # check one РЕМ, into a temp dir (name as the run prints it)
     node tools/addr/build-khmelnytskyi.mjs --verify           # ~20 requests to their address API
     node tools/addr/write-index.mjs                           # after any build above
 
 Хмельницькобленерго publishes the mapping as one spreadsheet per РЕМ, named with the date the
-черги take effect (`…_РЕМ_побут_01102026.xlsx`). The builder asks which dates exist and takes the
-newest per РЕМ, so it picks up a new quarter's set by itself. On 2026-10-01 `hoe.com.ua` refused
-every connection from two different networks outside Ukraine — most likely a geo-block — so if it
+черги take effect (`…_РЕМ_07122026.xlsx`), and links the set in force from
+`hoe.com.ua/page/pogodinni-vidkljuchennja`. The builder reads that page and takes exactly the files
+it links to — household lists only, the newest per РЕМ. It used to guess the names (twenty district
+names times a few quarter dates) and that failed twice over on 2026-12-07: the operator published
+the whole oblast as six enlarged РЕМ under names nobody had guessed, and left October's file of
+Хмельницький РЕМ on the server, so the builder would have gone on building one district from a
+superseded file. A full run that finds under 80% of the houses already published stops
+(`--allow-small`): the page losing a link must not empty a district. On 2026-10-01 `hoe.com.ua`
+refused every connection from two different networks outside Ukraine — most likely a geo-block —
+and on 2026-12-15 it answered from the same laptop, so the block comes and goes; if it
 times out, run it from a Ukrainian connection. `--only` is a check, not a build: it writes to a
 fresh temp dir and prints where. Merged over the published region, one РЕМ's file would replace the
 houses of every street it shares with another РЕМ by its own and publish the houses a full run
