@@ -21,14 +21,14 @@
  },
  "khmelnytskyi": {
   "shape": "nested",
-  "settlements": 135,
-  "streets": 3050,
-  "built": 3050,
-  "addresses": 61437,
+  "settlements": 1249,
+  "streets": 17754,
+  "built": 17754,
+  "addresses": 352139,
   "lines": true,
-  "multiLine": 930,
+  "multiLine": 2524,
   "aliases": true,
-  "aliasKeys": 321
+  "aliasKeys": 340
  },
  "kyiv": {
   "shape": "flat",

@@ -7,9 +7,10 @@
  * same mapping is published as a spreadsheet per РЕМ — a handful of files — so that is what this
  * reads. The API stays useful for spot-checking what we built, which `--verify` does.
  *
- * The files carry the date they take effect (`…_01072026.xlsx`) and are replaced when the queues
- * are redrawn, so nothing here hardcodes one: it asks the server which of the known effective
- * dates exist and takes the newest. A dictionary built against a superseded file would send
+ * The files carry the date they take effect (`…_07122026.xlsx`) and a superseded one is NOT taken
+ * down: on 2026-12-15 the October file of Хмельницький РЕМ still answered 200, eight days after the
+ * December set replaced it. So the name is never guessed. The operator's own page lists the files
+ * in force, and this reads exactly those. A dictionary built against a superseded file would send
  * people to a черга that is no longer theirs.
  *
  * Output is the nested shape build-addresses.mjs writes for the ДТЕК oblasts:
@@ -30,37 +31,42 @@ import { NATIONAL_QUEUES } from '../mirror/lib/canonical.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'firebase', 'public', 'v1', 'addr', 'khmelnytskyi');
-const BASE = 'https://hoe.com.ua/Content/Uploads/GPV6/xls/';
-
-/** Every РЕМ of the oblast. Names that are not published simply answer 404 and are skipped. */
-const REMS = [
-  'Хмельницький', 'Шепетівський', 'Славутський', 'Старокостянтинівський', 'Камʼянець-Подільський',
-  'Дунаєвецький', 'Красилівський', 'Городоцький', 'Ізяславський', 'Летичівський', 'Полонський',
-  'Теофіпольський', 'Ярмолинецький', 'Чемеровецький', 'Новоушицький', 'Білогірський',
-  'Віньковецький', 'Деражнянський', 'Волочиський', 'Старосинявський'
-];
-
-/** Effective dates the operator has used, newest first. Quarterly is their observed cadence. */
-const EFFECTIVE = ['01012027', '01102026', '01072026', '01042026', '01012026'];
-
-const fileName = (rem, date) => `Черги_на_відключення_${rem}_РЕМ_побут_${date}.xlsx`;
+const SITE = 'https://hoe.com.ua';
+const LISTING = `${SITE}/page/pogodinni-vidkljuchennja`;
 
 /**
- * The newest published workbook for one РЕМ, or null if the operator publishes none.
+ * The household workbooks a copy of the operator's page links to, the newest per РЕМ.
  *
- * Only a 404 means "no file for this date". A timeout or a 5xx stops the run instead: falling
- * through to the next date would quietly build from the quarter the new file replaced.
+ * Until December 2026 the page linked one file, `…_Хмельницький_РЕМ_побут_01102026.xlsx`, and this
+ * builder asked the server for twenty district names it expected to follow. They never came under
+ * those names: on 2026-12-07 the operator published the whole oblast as six enlarged РЕМ
+ * (`…_Камянець_Подільський_РЕМ_07122026.xlsx`), and a builder that guessed names kept building one
+ * district from the October file. Read from the page, a renamed or regrouped set is simply found.
+ *
+ * `_непобут_` is the list of businesses: not households, and not what the app is asked about.
+ * `_побут_` and no marker at all are both household lists — only Хмельницький РЕМ is split in two.
  */
-async function findWorkbook(rem) {
-  for (const date of EFFECTIVE) {
-    const url = BASE + encodeURIComponent(fileName(rem, date));
-    const head = await fetch(url, { method: 'HEAD' }).catch((err) => {
-      throw new Error(`${rem} РЕМ, ${date}: ${err.cause?.code ?? err.message} — hoe.com.ua недоступний`);
-    });
-    if (head.status === 200) return { rem, date, url };
-    if (head.status !== 404) throw new Error(`${rem} РЕМ, ${date}: HTTP ${head.status}`);
+export function listedWorkbooks(html) {
+  const newest = new Map();
+  for (const [, href] of html.matchAll(/href="([^"]+\.xlsx)"/g)) {
+    let path = href;
+    try { path = decodeURIComponent(href); } catch { /* a stray % in a name: match it as written */ }
+    const match = /\/GPV6\/xls\/Черги_на_відключення_(.+?)_РЕМ(_побут|_непобут)?_(\d{2})(\d{2})(\d{4})\.xlsx$/.exec(path);
+    if (!match || match[2] === '_непобут') continue;
+    const rem = match[1].replace(/_/g, ' ');
+    const hit = { rem, date: `${match[5]}-${match[4]}-${match[3]}`, url: new URL(encodeURI(path), SITE).href };
+    if (!newest.has(rem) || newest.get(rem).date < hit.date) newest.set(rem, hit);
   }
-  return null;
+  return [...newest.values()].sort((a, b) => a.rem.localeCompare(b.rem, 'uk'));
+}
+
+/** Their page, or a stopped run: without it there is no telling which files are in force. */
+async function fetchListing() {
+  const response = await fetch(LISTING).catch((err) => {
+    throw new Error(`${LISTING}: ${err.cause?.code ?? err.message} — hoe.com.ua недоступний`);
+  });
+  if (!response.ok) throw new Error(`${LISTING}: HTTP ${response.status}`);
+  return response.text();
 }
 
 /**
@@ -354,24 +360,27 @@ async function main() {
   const flag = process.argv.indexOf('--only');
   const only = flag === -1 ? null : process.argv[flag + 1];
   if (only === undefined) { console.error('--only потребує назви РЕМ, напр. --only Шепетівський'); process.exit(1); }
-  const wanted = only === null ? REMS : [only];
 
-  console.log('шукаю опубліковані файли…');
-  const found = [];
-  for (const rem of wanted) {
-    const hit = await findWorkbook(rem);
-    if (hit) { console.log(`  ${rem} РЕМ — ${hit.date}`); found.push(hit); }
+  console.log('читаю сторінку оператора…');
+  const listed = listedWorkbooks(await fetchListing());
+  const found = only === null ? listed : listed.filter((hit) => hit.rem === only);
+  for (const hit of found) console.log(`  ${hit.rem} РЕМ — ${hit.date}`);
+  if (!found.length) {
+    console.error(only === null ? 'на сторінці немає жодного файлу' : `на сторінці немає ${only} РЕМ; є: ${listed.map((hit) => hit.rem).join(', ')}`);
+    process.exit(1);
   }
-  if (!found.length) { console.error('жодного файлу не опубліковано'); process.exit(1); }
-  console.log(`знайдено ${found.length} з ${wanted.length}`);
+  console.log(`файлів: ${found.length}`);
 
   const merged = new Map();
   const problems = { noQueue: 0, noHouses: 0, conflicts: [] };
   const remsOf = new Map();
 
   for (const hit of found) {
-    const buffer = Buffer.from(await (await fetch(hit.url)).arrayBuffer());
-    const parsed = parseWorkbook(sheetGrid(buffer));
+    const response = await fetch(hit.url);
+    // A file the page links to but the server does not give is a stopped run, not a smaller region:
+    // written without it, every village of that РЕМ would be emptied as "no longer listed".
+    if (!response.ok) throw new Error(`${hit.rem} РЕМ: HTTP ${response.status}`);
+    const parsed = parseWorkbook(sheetGrid(Buffer.from(await response.arrayBuffer())));
     problems.noQueue += parsed.problems.noQueue;
     problems.noHouses += parsed.problems.noHouses;
 
@@ -388,6 +397,17 @@ async function main() {
           mergeHouse(into, house, keys, problems, `${settlement}, ${street}`);
         }
       }
+    }
+  }
+
+  // The page losing a link must not empty a district: writeRegion clears every village the files
+  // no longer name, and it cannot tell "the operator dropped it" from "one file was not listed".
+  if (only === null && !process.argv.includes('--allow-small')) {
+    const before = JSON.parse(await readFile(join(OUT, '..', 'index.json'), 'utf8').catch(() => '{}')).khmelnytskyi?.addresses ?? 0;
+    let now = 0;
+    for (const streets of merged.values()) for (const houses of streets.values()) now += Object.keys(houses).length;
+    if (now < before * 0.8) {
+      throw new Error(`будинків у файлах ${now}, опубліковано ${before} — схоже, сторінка втратила файл; якщо так і має бути, додайте --allow-small`);
     }
   }
 
