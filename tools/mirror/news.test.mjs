@@ -1111,3 +1111,52 @@ test('the night\'s quiet alerts leave the day its own five, three of them with a
   assert.equal(sixth.length, 1);
   assert.equal(sound(sixth[0]), undefined);
 });
+
+test('at night an outage a change puts before the morning is a banner without a sound; the rest of the night stays in the list', () => {
+  const aps = (event) => event.message.message.apns.payload.aps;
+  const key = (dayStart) => `poltava|GPV1.1|${dayStart}`;
+  // Each case: what was served, then what the operator wrote, read twice (the settle), at `t`.
+  const told = (t, before, after) => {
+    const region = reader(POLTAVA);
+    region.read(t - 2 * MIN, before);
+    region.read(t, after);
+    // A day's table appearing is news to every queue of it; the one whose hours these are is looked at.
+    return region.read(t + 2 * MIN, after).sent.filter((event) => event.queue === 'GPV1.1');
+  };
+  const tomorrow = (...ranges) => poltava({ [TODAY]: day(), [TOMORROW]: day({ 'GPV1.1': dark(...ranges) }) });
+
+  // Дніпро 4.1, 15 грудня 2026: tomorrow's table arrives late in the evening with a cut at midnight.
+  const evening = at('2026-10-08 22:37');
+  const published = told(evening, poltava({ [TODAY]: day() }), tomorrow('00:00-01:30', '07:00-13:30', '16:00-22:30'));
+  assert.equal(published.length, 1);
+  assert.equal(aps(published[0])['interruption-level'], 'active');
+  assert.equal(aps(published[0]).sound, undefined);
+
+  // The same hour, and the first cut is at 07:00: the night is over by then, the list is enough.
+  const daytime = told(evening, poltava({ [TODAY]: day() }), tomorrow('07:00-13:30', '16:00-22:30'));
+  assert.equal(aps(daytime[0])['interruption-level'], 'passive');
+  assert.equal(daytime[0].beforeMorning, undefined);
+
+  // The night's cut was known; only the afternoon grew. Nothing new before the morning.
+  const afternoon = told(evening, tomorrow('00:00-02:00', '15:00-18:00'), tomorrow('00:00-02:00', '15:00-20:00'));
+  assert.equal(aps(afternoon[0])['interruption-level'], 'passive');
+
+  // A night's cut taken away is good news that keeps till the morning.
+  const lifted = told(evening, tomorrow('00:00-02:00', '15:00-18:00'), tomorrow('15:00-18:00'));
+  assert.equal(aps(lifted[0])['interruption-level'], 'passive');
+
+  // Хмельницький 5.2, 16 грудня 2026: past midnight the day under way is given 03:00–06:00.
+  const small = at('2026-10-09 00:12');
+  const today = (...ranges) => poltava({ [TOMORROW]: day({ 'GPV1.1': dark(...ranges) }) });
+  const added = told(small, today('08:00-12:00', '15:00-20:00'), today('03:00-06:00', '08:00-12:00', '15:00-20:00'));
+  assert.equal(added.length, 1);
+  assert.equal(added[0].key, key(TOMORROW));
+  assert.equal(aps(added[0])['interruption-level'], 'active');
+  assert.equal(aps(added[0]).sound, undefined);
+
+  // By day the flag is never set: the day's rules decide, as before.
+  const noon = told(at('2026-10-08 12:21'), poltava({ [TODAY]: day({ 'GPV1.1': dark('18:30-21:00') }) }),
+    poltava({ [TODAY]: day({ 'GPV1.1': dark('14:00-16:00', '18:30-21:00') }) }));
+  assert.equal(noon[0].beforeMorning, undefined);
+  assert.equal(aps(noon[0]).sound, 'default');
+});

@@ -119,6 +119,18 @@ function nearMask(day, now, ms) {
   return (1n << BigInt(Math.min(48, Math.max(0, count)))) - 1n;
 }
 
+/**
+ * The slots of `day` that begin before this night is over (07:00 Kyiv, `isNight`); none by day. An outage a night's change
+ * puts there is one people meet before they would next look at the list: it is shown as a banner (`buildMessage`).
+ */
+function beforeMorningMask(day, now, days) {
+  if (!isNight(now)) return 0n;
+  const { hour, minute } = kyivClock(now);
+  const morning = (hour * 60 + minute < 7 * 60 ? days.today : days.tomorrow) * 1000 + 7 * 3600_000;
+  const count = Math.ceil((morning - day * 1000) / 1_800_000);
+  return (1n << BigInt(Math.min(48, Math.max(0, count)))) - 1n;
+}
+
 // --- Deciding.
 
 /** Two fresh reads at least this far apart before anyone hears of a change. */
@@ -285,6 +297,8 @@ export function decide({
     // day's limit, and the one alert that rings whatever its number (see `buildMessage`).
     const before = target.base === null ? 0n : bits(target.base);
     const near = (mask & ~before & window & nearMask(day, now, NEAR_MS)) !== 0n;
+    // At night: an outage this change puts before the morning, where the table before it had light.
+    const beforeMorning = (mask & ~before & window & beforeMorningMask(day, now, days)) !== 0n;
     const counted = target.sends - (target.quiet ?? 0);
     if (isNight(now) ? (target.quiet ?? 0) >= MAX_NIGHT_SENDS
       : counted >= MAX_SENDS && (!near || counted >= MAX_SENDS + MAX_NEAR_SENDS)) {
@@ -294,7 +308,7 @@ export function decide({
     return {
       key, type: 'queue', region: seen.region, queue, day, kind, mask: value, base: target.base,
       quiet: seen.days[day].state === 'quiet', regionTitle: seen.title, queueName: seen.names[queue] ?? queue,
-      sends: target.sends, rung: target.rung ?? target.sends, ...(near ? { near: true } : {}), ...(calledOff ? { calledOff: true } : {}), ...(underOrder(seen, queue, day) ? { emergency: true } : {})
+      sends: target.sends, rung: target.rung ?? target.sends, ...(near ? { near: true } : {}), ...(beforeMorning ? { beforeMorning: true } : {}), ...(calledOff ? { calledOff: true } : {}), ...(underOrder(seen, queue, day) ? { emergency: true } : {})
     };
   };
 
@@ -648,7 +662,7 @@ export function levelOf(event, now = new Date()) {
   return event.near || (event.rung ?? event.sends ?? 0) < SOUNDED_SENDS ? 'active' : 'passive';
 }
 
-/** Kyiv 22:30–07:00: delivered to the list without a sound. */
+/** Kyiv 22:30–07:00: without a sound, and to the list — but for an outage put before the morning, which is a banner. */
 export function isNight(now = new Date()) {
   const { hour, minute } = kyivClock(now);
   const minutes = hour * 60 + minute;
@@ -674,9 +688,13 @@ export function buildMessage(event, text, now = new Date()) {
   // By day every alert is a banner. APNs' `passive` puts an alert in the list without one and leaves the screen dark, and the
   // day's fourth change onward went unseen: on 15 грудня 2026 Івано-Франківськ's 1.2 was revised at 14:48, its fourth alert
   // left at 14:53 and nobody saw it, beside another app's banner about the same change. Past the first three it comes
-  // without a sound, which is all that sets it apart. Only the night's stay in the list.
+  // without a sound, which is all that sets it apart. Only the night's stay in the list — all but one kind. An outage a
+  // night's change puts before the morning is a banner too, still without a sound: on 15 грудня 2026 ДТЕК published Дніпро's
+  // 16th at 22:19, the alert left at 22:37 into the list, and 4.1 went dark at 00:00 with the app still showing the weekly
+  // guess of a day without outages; that night Хмельницький's 5.2 was given 03:00–06:00 at 00:03, told the same unseen way.
+  // The ledger still counts it as the night's (`levelOf`), so no more of them are sent than before.
   const kind = levelOf(event, now);
-  const level = kind === 'night' ? 'passive' : kind === 'passive' ? 'active' : kind;
+  const level = kind === 'night' ? (event.beforeMorning ? 'active' : 'passive') : kind === 'passive' ? 'active' : kind;
   const rings = kind === 'active' || kind === 'time-sensitive';
   return {
     message: {
