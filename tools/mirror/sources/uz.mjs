@@ -62,6 +62,10 @@ const dayAfter = (epoch, offset) => kyivDayStart(new Date((epoch + offset * 8640
  * @returns {{ number: string, station: number|null, status: string|null, updated: string|null, schedule: Record<string, string[]> }|null}
  */
 export function queueOf(answer, number) {
+  // «Відключень немає» for the address itself, with no queues at all: seen on the evening of 17 December 2026 for a house
+  // in Київ that had answered queue 1.2 that afternoon. The address is off the queues, not the queue off the schedule —
+  // the next address kept for the queue is asked, as for one moved to another queue.
+  if (answer && typeof answer === 'object' && answer.status === 'none' && answer.queues === undefined) return null;
   if (!answer || typeof answer !== 'object' || !Array.isArray(answer.queues)) throw new Error('uz: an answer with no list of queues');
   const queue = answer.queues.find((entry) => entry && !entry.rem && String(entry.number) === number);
   if (!queue) return null;
