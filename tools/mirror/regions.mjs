@@ -67,12 +67,28 @@ export const REGIONS = [
     // app, and its order is not the twelve queues' (13 November 2026: it put the whole region under the warning).
     emergencyTelegram: { area: 'own', channel: 'cek_info', maxAgeHours: 36, skip: /м\.\s*павлоград/iu } },
 
-  // The houses fed from the railway's own networks (sources/uz.mjs): АТ «Укрзалізниця» publishes their hours a page an oblast,
-  // under Укренерго's twelve queues, and they are not the oblenergo's hours. One oblast to begin with — a trial of how steady the
-  // hand-typed page is (a letter of 28 November 2026 asked for these schedules). Asked every ten minutes, not every cycle.
+  // The houses fed from the railway's own networks (sources/uz.mjs): АТ «Укрзалізниця» gives their hours by address, under
+  // Укренерго's twelve queues, and they are not the oblenergo's hours. One oblast to begin with (a letter of 28 November 2026
+  // asked for these schedules). Its service has no table of the queues, so one address is kept for each, with a second to
+  // fall back on where one was found: asked every ten minutes, not every cycle, twelve requests a time. Found on 17 December
+  // 2026 by asking 190 addresses over the oblast's ninety towns; every address of a queue had the same hours.
   { id: 'uz-kyiv-region', title: 'Київщина (Укрзалізниця)', subtitle: 'споживачі Укрзалізниці', operator: 'АТ «Укрзалізниця»', source: 'uz',
-    site: 'https://www.uz.gov.ua/about/activity/electropostachannia/electro_consumers/temporary_shutdown/grafikiobmezhen/622296/',
-    status: 'seasonal', minIntervalMinutes: 10, uz: { page: 622296 } },
+    site: 'https://energy.uz.gov.ua/outages',
+    status: 'seasonal', minIntervalMinutes: 10,
+    uz: { region: 21, addresses: {
+      '1.1': [['Буча', 'пров.Олекси Тихого', '4'], ['м. Ірпінь', 'Авіаконструктора Антонова', '3 А']],
+      '1.2': [['м. Київ', 'Академіка Заболотного', '37'], ['с. Ходосівка', 'Дубова Алея', '8']],
+      '2.1': [['м. Бровари', 'Гельсінської групи', '27'], ['м. Фастів', 'А. Шептицького', '1']],
+      '2.2': [['с. Миронівка', 'Елеваторна', '1']],
+      '3.1': [['с. Кожанка', 'Поштова', '1'], ['с. Вільна Тарасівка', 'Спортивна', '14']],
+      '3.2': [['м. Фастів', 'Залізнична', '3'], ['м. Фастів', 'Галафєєва', '1']],
+      '4.1': [['м. Бориспіль', 'Завокзальна', '49'], ['м. Яготин', 'Вокзальна', '11']],
+      '4.2': [['м. Боярка', 'Київська', '31А'], ['м. Фастів', 'вул. 8\u00a0\u00a0Березня', '10']],
+      '5.1': [['с. Вишневе', 'Балукова', '24'], ['с. Крюківщина', 'Залізнична', '27']],
+      '5.2': [['м. Боярка', 'Вокзальна', '2'], ['м. Кагарлик', 'Залізничників', '10']],
+      '6.1': [['смт Ворзель', 'Білостоцьких', '21А'], ['м. Буча', 'Володимира Великого', '14']],
+      '6.2': [['м. Буча', 'Вокзальна', '71 Б'], ['смт Бородянка', 'Вокзальна', '31']]
+    } } },
 
   // --- seasonal: the API answers, but out of season it returns queue names with no hours,
   //     so the app must not offer it as a working region until schedules come back

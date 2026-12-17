@@ -1,0 +1,976 @@
+{
+ "1.1": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2006,
+     "number": "1.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "02:30-05:30",
+       "13:00-20:00",
+       "23:30-00:00"
+      ],
+      "thursday": [
+       "07:00-14:00",
+       "17:30-21:00"
+      ],
+      "wednesday": [
+       "07:00-14:00",
+       "17:30-21:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:19:16.000000Z",
+     "updated_at": "2026-12-16T21:36:11.000000Z",
+     "pivot": {
+      "outage_address_id": 123311,
+      "outage_queue_id": 2006,
+      "created_at": "2026-12-17T13:37:31.000000Z",
+      "updated_at": "2026-12-17T13:37:31.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2006,
+     "number": "1.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "02:30-05:30",
+       "13:00-20:00",
+       "23:30-00:00"
+      ],
+      "thursday": [
+       "07:00-14:00",
+       "17:30-21:00"
+      ],
+      "wednesday": [
+       "07:00-14:00",
+       "17:30-21:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:19:16.000000Z",
+     "updated_at": "2026-12-16T21:36:11.000000Z",
+     "pivot": {
+      "outage_address_id": 114531,
+      "outage_queue_id": 2006,
+      "created_at": "2026-12-15T07:20:41.000000Z",
+      "updated_at": "2026-12-15T07:20:41.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "1.2": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2132,
+     "number": "1.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "02:30-06:00",
+       "07:00-09:30",
+       "13:00-19:00",
+       "23:30-00:00"
+      ],
+      "thursday": [
+       "07:00-14:00",
+       "17:30-21:00"
+      ],
+      "wednesday": [
+       "07:00-14:00",
+       "17:30-21:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:26.000000Z",
+     "updated_at": "2026-12-16T21:36:11.000000Z",
+     "pivot": {
+      "outage_address_id": 114885,
+      "outage_queue_id": 2132,
+      "created_at": "2026-12-15T07:20:45.000000Z",
+      "updated_at": "2026-12-15T07:20:45.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2132,
+     "number": "1.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "02:30-06:00",
+       "07:00-09:30",
+       "13:00-19:00",
+       "23:30-00:00"
+      ],
+      "thursday": [
+       "07:00-14:00",
+       "17:30-21:00"
+      ],
+      "wednesday": [
+       "07:00-14:00",
+       "17:30-21:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:26.000000Z",
+     "updated_at": "2026-12-16T21:36:11.000000Z",
+     "pivot": {
+      "outage_address_id": 113514,
+      "outage_queue_id": 2132,
+      "created_at": "2026-12-15T07:20:26.000000Z",
+      "updated_at": "2026-12-15T07:20:26.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "2.1": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2130,
+     "number": "2.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "02:30-05:30",
+       "13:00-20:00",
+       "23:30-00:00"
+      ],
+      "thursday": [
+       "07:00-10:30",
+       "12:00-14:00",
+       "17:30-22:00"
+      ],
+      "wednesday": [
+       "07:00-10:30",
+       "12:00-14:00",
+       "17:30-22:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-16T21:36:12.000000Z",
+     "pivot": {
+      "outage_address_id": 114549,
+      "outage_queue_id": 2130,
+      "created_at": "2026-12-15T07:20:41.000000Z",
+      "updated_at": "2026-12-15T07:20:41.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2130,
+     "number": "2.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "02:30-05:30",
+       "13:00-20:00",
+       "23:30-00:00"
+      ],
+      "thursday": [
+       "07:00-10:30",
+       "12:00-14:00",
+       "17:30-22:00"
+      ],
+      "wednesday": [
+       "07:00-10:30",
+       "12:00-14:00",
+       "17:30-22:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-16T21:36:12.000000Z",
+     "pivot": {
+      "outage_address_id": 114488,
+      "outage_queue_id": 2130,
+      "created_at": "2026-12-15T07:20:39.000000Z",
+      "updated_at": "2026-12-15T07:20:39.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "2.2": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2133,
+     "number": "2.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "02:30-06:00",
+       "13:00-16:30",
+       "23:30-00:00"
+      ],
+      "thursday": [
+       "07:00-10:30",
+       "17:30-22:00"
+      ],
+      "wednesday": [
+       "07:00-10:30",
+       "17:30-22:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:30.000000Z",
+     "updated_at": "2026-12-16T21:36:12.000000Z",
+     "pivot": {
+      "outage_address_id": 113736,
+      "outage_queue_id": 2133,
+      "created_at": "2026-12-15T07:20:30.000000Z",
+      "updated_at": "2026-12-15T07:20:30.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "3.1": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2131,
+     "number": "3.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-01:00",
+       "06:00-09:30",
+       "10:00-13:00",
+       "16:30-23:30"
+      ],
+      "thursday": [
+       "00:00-03:30",
+       "10:30-17:30",
+       "21:00-00:00"
+      ],
+      "wednesday": [
+       "00:00-03:30",
+       "10:30-17:30",
+       "21:00-00:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:26.000000Z",
+     "updated_at": "2026-12-16T21:36:12.000000Z",
+     "pivot": {
+      "outage_address_id": 113789,
+      "outage_queue_id": 2131,
+      "created_at": "2026-12-15T07:20:30.000000Z",
+      "updated_at": "2026-12-15T07:20:30.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2131,
+     "number": "3.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-01:00",
+       "06:00-09:30",
+       "10:00-13:00",
+       "16:30-23:30"
+      ],
+      "thursday": [
+       "00:00-03:30",
+       "10:30-17:30",
+       "21:00-00:00"
+      ],
+      "wednesday": [
+       "00:00-03:30",
+       "10:30-17:30",
+       "21:00-00:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:26.000000Z",
+     "updated_at": "2026-12-16T21:36:12.000000Z",
+     "pivot": {
+      "outage_address_id": 113822,
+      "outage_queue_id": 2131,
+      "created_at": "2026-12-15T07:20:31.000000Z",
+      "updated_at": "2026-12-15T07:20:31.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "3.2": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2135,
+     "number": "3.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-01:00",
+       "06:00-09:30",
+       "12:00-13:00",
+       "16:30-22:00"
+      ],
+      "thursday": [
+       "00:00-03:30",
+       "10:30-17:30",
+       "21:00-00:00"
+      ],
+      "wednesday": [
+       "00:00-03:30",
+       "10:30-17:30",
+       "21:00-00:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:31.000000Z",
+     "updated_at": "2026-12-16T21:36:12.000000Z",
+     "pivot": {
+      "outage_address_id": 114457,
+      "outage_queue_id": 2135,
+      "created_at": "2026-12-15T07:20:39.000000Z",
+      "updated_at": "2026-12-15T07:20:39.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2135,
+     "number": "3.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-01:00",
+       "06:00-09:30",
+       "12:00-13:00",
+       "16:30-22:00"
+      ],
+      "thursday": [
+       "00:00-03:30",
+       "10:30-17:30",
+       "21:00-00:00"
+      ],
+      "wednesday": [
+       "00:00-03:30",
+       "10:30-17:30",
+       "21:00-00:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:31.000000Z",
+     "updated_at": "2026-12-16T21:36:12.000000Z",
+     "pivot": {
+      "outage_address_id": 114481,
+      "outage_queue_id": 2135,
+      "created_at": "2026-12-15T07:20:39.000000Z",
+      "updated_at": "2026-12-15T07:20:39.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "4.1": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2126,
+     "number": "4.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "06:00-09:30",
+       "16:30-20:00"
+      ],
+      "thursday": [
+       "00:00-07:00",
+       "10:30-14:00",
+       "21:00-00:00"
+      ],
+      "wednesday": [
+       "00:00-03:30",
+       "10:30-14:00",
+       "21:00-00:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 114573,
+      "outage_queue_id": 2126,
+      "created_at": "2026-12-15T07:20:42.000000Z",
+      "updated_at": "2026-12-15T07:20:42.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2126,
+     "number": "4.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "06:00-09:30",
+       "16:30-20:00"
+      ],
+      "thursday": [
+       "00:00-07:00",
+       "10:30-14:00",
+       "21:00-00:00"
+      ],
+      "wednesday": [
+       "00:00-03:30",
+       "10:30-14:00",
+       "21:00-00:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 113886,
+      "outage_queue_id": 2126,
+      "created_at": "2026-12-15T07:20:31.000000Z",
+      "updated_at": "2026-12-15T07:20:31.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "4.2": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2134,
+     "number": "4.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "07:00-13:00",
+       "16:30-23:30"
+      ],
+      "thursday": [
+       "00:00-07:00",
+       "10:30-17:30",
+       "21:00-00:00"
+      ],
+      "wednesday": [
+       "10:30-17:30",
+       "21:00-00:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:31.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 114560,
+      "outage_queue_id": 2134,
+      "created_at": "2026-12-15T07:20:41.000000Z",
+      "updated_at": "2026-12-15T07:20:41.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2134,
+     "number": "4.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "07:00-13:00",
+       "16:30-23:30"
+      ],
+      "thursday": [
+       "00:00-07:00",
+       "10:30-17:30",
+       "21:00-00:00"
+      ],
+      "wednesday": [
+       "10:30-17:30",
+       "21:00-00:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:31.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 114507,
+      "outage_queue_id": 2134,
+      "created_at": "2026-12-15T07:20:39.000000Z",
+      "updated_at": "2026-12-15T07:20:39.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "5.1": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2127,
+     "number": "5.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-02:30",
+       "09:30-16:30",
+       "20:00-23:30"
+      ],
+      "thursday": [
+       "03:30-07:00",
+       "14:00-21:00"
+      ],
+      "wednesday": [
+       "03:00-07:00",
+       "14:00-21:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 113845,
+      "outage_queue_id": 2127,
+      "created_at": "2026-12-15T07:20:31.000000Z",
+      "updated_at": "2026-12-15T07:20:31.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2127,
+     "number": "5.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-02:30",
+       "09:30-16:30",
+       "20:00-23:30"
+      ],
+      "thursday": [
+       "03:30-07:00",
+       "14:00-21:00"
+      ],
+      "wednesday": [
+       "03:00-07:00",
+       "14:00-21:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 113776,
+      "outage_queue_id": 2127,
+      "created_at": "2026-12-15T07:20:30.000000Z",
+      "updated_at": "2026-12-15T07:20:30.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "5.2": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2128,
+     "number": "5.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-04:00",
+       "09:30-16:30",
+       "20:00-23:30"
+      ],
+      "thursday": [
+       "03:30-07:00",
+       "08:00-10:30",
+       "14:00-20:00"
+      ],
+      "wednesday": [
+       "06:00-07:00",
+       "08:00-10:30",
+       "14:00-20:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 114559,
+      "outage_queue_id": 2128,
+      "created_at": "2026-12-15T07:20:41.000000Z",
+      "updated_at": "2026-12-15T07:20:41.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2128,
+     "number": "5.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-04:00",
+       "09:30-16:30",
+       "20:00-23:30"
+      ],
+      "thursday": [
+       "03:30-07:00",
+       "08:00-10:30",
+       "14:00-20:00"
+      ],
+      "wednesday": [
+       "06:00-07:00",
+       "08:00-10:30",
+       "14:00-20:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 114522,
+      "outage_queue_id": 2128,
+      "created_at": "2026-12-15T07:20:39.000000Z",
+      "updated_at": "2026-12-15T07:20:39.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "6.1": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2129,
+     "number": "6.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-04:00",
+       "09:30-13:00",
+       "15:00-16:30",
+       "20:00-00:00"
+      ],
+      "thursday": [
+       "00:00-07:00",
+       "08:00-10:30",
+       "14:00-17:30"
+      ],
+      "wednesday": [
+       "03:00-07:00",
+       "08:00-10:30",
+       "14:00-17:30"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 113450,
+      "outage_queue_id": 2129,
+      "created_at": "2026-12-15T07:20:25.000000Z",
+      "updated_at": "2026-12-15T07:20:25.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2129,
+     "number": "6.1",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-04:00",
+       "09:30-13:00",
+       "15:00-16:30",
+       "20:00-00:00"
+      ],
+      "thursday": [
+       "00:00-07:00",
+       "08:00-10:30",
+       "14:00-17:30"
+      ],
+      "wednesday": [
+       "03:00-07:00",
+       "08:00-10:30",
+       "14:00-17:30"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:25.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 114655,
+      "outage_queue_id": 2129,
+      "created_at": "2026-12-15T07:20:43.000000Z",
+      "updated_at": "2026-12-15T07:20:43.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ],
+ "6.2": [
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2136,
+     "number": "6.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-02:30",
+       "09:30-16:30",
+       "20:00-00:00"
+      ],
+      "thursday": [
+       "00:00-07:00",
+       "14:00-21:00"
+      ],
+      "wednesday": [
+       "03:00-07:00",
+       "14:00-21:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:42.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 114656,
+      "outage_queue_id": 2136,
+      "created_at": "2026-12-15T07:20:43.000000Z",
+      "updated_at": "2026-12-15T07:20:43.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  },
+  {
+   "status": "queue_planned",
+   "address_type": "gpv",
+   "address_status": null,
+   "queue_status": "queue_planned",
+   "queues": [
+    {
+     "id": 2136,
+     "number": "6.2",
+     "region_id": 21,
+     "outage_type": "planned",
+     "schedule": {
+      "tuesday": [
+       "00:00-02:30",
+       "09:30-16:30",
+       "20:00-00:00"
+      ],
+      "thursday": [
+       "00:00-07:00",
+       "14:00-21:00"
+      ],
+      "wednesday": [
+       "03:00-07:00",
+       "14:00-21:00"
+      ]
+     },
+     "outage_station_id": 43,
+     "rem_id": null,
+     "created_at": "2026-12-15T07:20:42.000000Z",
+     "updated_at": "2026-12-17T11:58:01.000000Z",
+     "pivot": {
+      "outage_address_id": 114632,
+      "outage_queue_id": 2136,
+      "created_at": "2026-12-15T07:20:42.000000Z",
+      "updated_at": "2026-12-15T07:20:42.000000Z"
+     },
+     "rem": null
+    }
+   ]
+  }
+ ]
+}

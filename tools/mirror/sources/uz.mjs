@@ -1,4 +1,4 @@
-import { getText } from '../lib/http.mjs';
+import { getJSON } from '../lib/http.mjs';
 import { buildSnapshot, hourStateFromHalves, kyivDayStart, queueNames, NATIONAL_QUEUES } from '../lib/canonical.mjs';
 
 /**
@@ -6,232 +6,205 @@ import { buildSnapshot, hourStateFromHalves, kyivDayStart, queueNames, NATIONAL_
  * junctions, a few hundred addresses an oblast — get their hours from it and not from the oblenergo around them. A letter of
  * 28 November 2026 asked for them.
  *
- * It keeps one page an oblast (`region.uz.page`, the number in its address). Between the heading «Інформація про графіки
- * погодинних відключень електроенергії споживачам, які приєднані до мереж системи розподілу АТ "Укрзалізниця"» and «Перелік
- * адрес, що знеструмлюються по чергах та підчергах ГПВ» stands the announcement, typed by hand in a text editor:
+ * Until 17 December 2026 it kept a page an oblast on uz.gov.ua with a table typed by hand; that reader is in this file's
+ * history. That morning the pages began to redirect to https://energy.uz.gov.ua/outages — a page that asks for an address
+ * (oblast, town, street, house) and answers with the queue of that address and the queue's hours. There is no table of all the
+ * queues to read any more, so the table is put together from twelve answers: one address kept for each queue
+ * (`region.uz.addresses`), the same `search` the page itself makes:
  *
- *   28 листопада, за вказівкою НЕК "Укренерго" діятимуть графіки погодинних відключень електричної енергії
- *   | Години відключення   | 06-00 08-00 | 08-00 11-30      | …
- *   | черги ГПВ (підчерги) | 3(1) 4(1,2) | 4(2) 5(1,2) 6(1,2) | …
- *   Слідкуйте за оновленням інформації. Час застосування та обсяг обмежень протягом доби можуть змінитися.
+ *   GET /api/outages/search?type=all&region_id=21&city=м. Фастів&street=Залізнична&house=3
+ *   { "status": "queue_planned", "queue_status": "queue_planned", "address_type": "gpv",
+ *     "queues": [{ "number": "3.2", "outage_station_id": 43, "rem": null, "updated_at": "2026-12-16T21:36:12.000000Z",
+ *       "schedule": { "wednesday": ["00:00-03:30", "10:30-17:30", "21:00-00:00"], "thursday": [ … ] } }] }
  *
- * — a date with no year, and a table of two rows: the hours, and under each the queues without power then, «4(1,2)» being
- * підчерги 4.1 and 4.2 of Укренерго's national scheme. As seen on the twenty pages that had one that day: «06-00», «06:30»
- * and «08.00» for a time; minutes that are no half-hour («00-12», «07:10», «15-20»); intervals that overlap; «5(1.2)»; «-»
- * for nobody; yesterday's table left above today's (Рівне, Черкаси); and two tables for one day where two railways serve an
- * oblast («в межах обслуговування РФ "Південно-Західна залізниця"», then «РФ "Одеська залізниця"»: Вінниця, Суми). In place
- * of a table: «В Дніпропетровській області застосовані аварійні відключення електроенергії. …» (Дніпро, Запоріжжя).
+ * As seen on 17 December, 190 addresses of Київщина over all its ninety towns: all twelve queues, each with one set of hours
+ * wherever the address was, and one `outage_station_id` for all of them.
  *
- * Hand-typed, so read strictly. A word that is none of the known ones, a table of another shape, two tables for one day — the
- * list of addresses does not say which railway a house is on — and the page is refused whole: the region then reads as one the
- * mirror cannot see, with the operator's page to go to, which is true, where a guessed hour would not be. «Відміна ГПВ» under
- * a table (Черкаси, 28 November) is such a word until it is known what exactly it takes back.
+ * Three things the answer does not say, and what is made of them:
  *
- * robots.txt closes `/files/` and the like; these pages are open. One page per region, asked no more often than
- * `minIntervalMinutes` says.
+ * — The date. Hours are kept under the name of a weekday, and the page shows «today» and «tomorrow» by looking up those two
+ *   names; that Thursday the answer still had Tuesday and Wednesday in it. So a name can be last week's as well as this
+ *   week's. While the days two and three ahead are absent from every queue, nothing is being kept for five days, and today's
+ *   and tomorrow's names can only be this week's. Once one of them is there the answer is refused whole — the region then
+ *   reads as one the mirror cannot see, with the operator's page to go to, which is true, where a guessed day would not be.
+ * — A queue with no hours under a day that others have hours under: the page says «Відключення не заплановані», and so does
+ *   the row. A day nobody has hours under is a day not published yet, and is left out.
+ * — Whether the hours hold. `queue_status` «queue_emergency» is the page's «Графік наразі не діє через екстрене відключення»
+ *   for that queue; `status` «region_emergency» is its «в області введено екстрені відключення електроенергії», shown in
+ *   place of everything else. Without a `queue_status` the page draws no hours at all, and none are read.
+ *
+ * An address can be moved to another queue; each queue has more than one kept, asked in turn, and a queue that none of them
+ * answers refuses the region. The service is asked no more often than `minIntervalMinutes` says, one request after another.
  */
-const BASE = 'https://www.uz.gov.ua/about/activity/electropostachannia/electro_consumers/temporary_shutdown/grafikiobmezhen';
-export const pageURL = (page) => `${BASE}/${page}/`;
+const API = 'https://energy.uz.gov.ua/api/outages';
+export const SITE = 'https://energy.uz.gov.ua/outages';
 
-const HEADING = /Інформація про графіки погодинних відключень/u;
-const ADDRESSES = /Перелік адрес/u;
-
-const MONTHS = {
-  січня: 1, лютого: 2, березня: 3, квітня: 4, травня: 5, червня: 6,
-  липня: 7, серпня: 8, вересня: 9, жовтня: 10, листопада: 11, грудня: 12
-};
-const DATE = new RegExp(`(?<![\\d.:-])(\\d{1,2})\\s+(${Object.keys(MONTHS).join('|')})(?![\\p{L}])`, 'u');
-
-const ENTITIES = { nbsp: ' ', amp: '&', quot: '"', apos: "'", laquo: '«', raquo: '»', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘' };
-const text = (markup) => markup
-  .replace(/<[^>]+>/g, ' ')
-  .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-  .replace(/&([a-z]+);/gi, (whole, name) => ENTITIES[name.toLowerCase()] ?? whole)
-  .replace(/\s+/g, ' ')
-  .trim();
-
-/** The words an announcement is made of, apart from its dates and tables. Whatever is left after them is not understood. */
-const KNOWN = [
-  /за вказівкою НЕК\s*["«“]Укренерго["»”]/giu,
-  /діятимуть\s+графіки погодинних відключень електричної енергії/giu,
-  /застосовуються\s+графіки погодинного відключення/giu,
-  /Слідкуйте за оновленням інформації\.?/giu,
-  /Час застосування та обсяг обмежень протягом доби можуть змінитися\.?/giu
-];
-/**
- * The heading, up to the operator's name that ends it. Its own words are not checked beyond that: the editor leaves spaces
- * inside them («електрое нергії» on Хмельницький's page, «Укрзалізниц я», «Укрзалізниця "»), and they say nothing of the day.
- */
-const HEADING_END = /^[\s\S]*?АТ\s*["«“]\s*Укрзалізниц\s?я\s*["»”]/u;
-const BRANCH = /в межах обслуговування РФ\s*["«“]([^"»”]+)["»”]/iu;
-const EMERGENCY = /застосовані аварійні відключення/iu;
-
-/** «06-00», «06:30», «08.00» → minutes of the day. */
-function minutes(time) {
-  const match = /^(\d{1,2})[-:.](\d{2})$/.exec(time);
-  const value = match && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : Number.NaN;
-  if (!Number.isFinite(value) || value > 24 * 60) throw new Error(`uz: «${time}» is not a time of day`);
-  return value;
+/** The page's own request for one address: `[town, street, house]` as its lists spell them. */
+export function searchURL(region, [city, street, house]) {
+  return `${API}/search?${new URLSearchParams({ type: 'all', region_id: String(region), city, street, house })}`;
 }
 
-/** «3(1) 4(1,2)» → ['3.1', '4.1', '4.2']; «-» and an empty cell → nobody. */
-/**
- * «Без ГПВ» under an interval is nobody, as «-» is: Київщина's table of 5 грудня 2026 opened with «00-00 06-00 | Без ГПВ».
- * Not known as a word, it refused the page from that midnight on, and the table of the evening before stayed published
- * with night hours the operator had taken back.
- */
-const NOBODY = /^без\s+ГПВ$/iu;
+const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const WEEKDAY = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Kyiv', weekday: 'long' });
 
-function queuesOf(cell) {
-  const queues = [];
-  if (NOBODY.test(cell.trim())) return queues;
-  const rest = cell.replace(/([1-6])\s*\(\s*([12])(?:\s*[,.]\s*([12]))?\s*\)/g, (_, queue, first, second) => {
-    for (const sub of [first, second]) if (sub && !queues.includes(`${queue}.${sub}`)) queues.push(`${queue}.${sub}`);
-    return ' ';
-  });
-  if (/[^\s–—-]/u.test(rest)) throw new Error(`uz: «${cell}» is not a list of queues`);
-  return queues;
+/** The service's name for the weekday of a Kyiv day. */
+export function weekdayOf(epoch) {
+  return WEEKDAY.format(new Date((epoch + 12 * 3600) * 1000)).toLowerCase();
 }
 
-/** One table of the announcement → `[{ from, to, queues }]`, minutes of the day. */
-function slotsOf(table) {
-  const rows = [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)]
-    .map((row) => [...row[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((cell) => text(cell[1])));
-  const [hours, queues] = rows;
-  if (rows.length !== 2 || !/Години відключення/iu.test(hours[0] ?? '') || !/черг/iu.test(queues[0] ?? '') || hours.length !== queues.length || hours.length < 2) {
-    throw new Error(`uz: a table of ${rows.length} row(s) of ${rows.map((row) => row.length).join(' and ')} cells, expected the hours and the queues under them`);
+/** The Kyiv day `offset` days after the day that starts at `epoch`: noon of it is noon whichever way the clocks went. */
+const dayAfter = (epoch, offset) => kyivDayStart(new Date((epoch + offset * 86400 + 12 * 3600) * 1000));
+
+/**
+ * The queue an answer gives for the address, if it is `number`. A queue with a `rem` is an oblenergo's, named so that the
+ * page can send the person to that operator's site; it has no hours of the railway's.
+ *
+ * @returns {{ number: string, station: number|null, status: string|null, updated: string|null, schedule: Record<string, string[]> }|null}
+ */
+export function queueOf(answer, number) {
+  if (!answer || typeof answer !== 'object' || !Array.isArray(answer.queues)) throw new Error('uz: an answer with no list of queues');
+  const queue = answer.queues.find((entry) => entry && !entry.rem && String(entry.number) === number);
+  if (!queue) return null;
+
+  const status = answer.queue_status ?? null;
+  if (status !== null && status !== 'queue_planned' && status !== 'queue_emergency') {
+    throw new Error(`uz: a queue's state not seen before: «${String(status).slice(0, 60)}»`);
   }
-  return hours.slice(1).map((cell, index) => {
-    const times = cell.split(/\s+/);
-    if (times.length !== 2) throw new Error(`uz: «${cell}» is not a start and an end`);
-    const [from, to] = times.map(minutes);
-    if (!(from < to)) throw new Error(`uz: «${cell}» ends before it starts`);
-    return { from, to, queues: queuesOf(queues[index + 1]) };
-  });
-}
-
-/**
- * The announcement as it stands on the page, in order.
- *
- * @returns {{ blocks: Array<{ day: number, month: number, branch: string|null, slots: Array<{from:number,to:number,queues:string[]}> }>,
- *   emergency: { day: number, month: number }|null }} `emergency` — the last thing the page says is an order, and of what date
- */
-export function parseAnnouncement(html) {
-  const from = html.search(HEADING);
-  const to = from < 0 ? -1 : html.slice(from).search(ADDRESSES);
-  if (from < 0 || to < 0) throw new Error('uz: the page has no announcement between its heading and its list of addresses');
-  const body = html.slice(from, from + to);
-
-  const blocks = [];
-  let date = null;
-  let branch = null;
-  let emergency = null;
-  let opened = false;
-  const words = (piece) => {
-    let rest = text(piece);
-    if (!opened) {
-      if (!HEADING_END.test(rest)) throw new Error('uz: the heading does not end with the operator\'s name');
-      rest = rest.replace(HEADING_END, ' ').trim();
-      opened = true;
-    }
-    if (!rest) return;
-    const order = rest.search(EMERGENCY);
-    if (order >= 0) {
-      // The notice is prose and is not read word by word: its date is the last one above the phrase, and a date after the
-      // phrase opens whatever follows the notice — «28 листопада» and a table, when the hours are back.
-      const above = [...rest.slice(0, order).matchAll(new RegExp(DATE.source, 'gu'))].at(-1);
-      if (above) date = { day: Number(above[1]), month: MONTHS[above[2]] };
-      if (!date) throw new Error('uz: an order with no date');
-      emergency = { ...date };
-      branch = null;
-      const next = DATE.exec(rest.slice(order));
-      if (!next) return;
-      rest = rest.slice(order + next.index);
-    }
-    for (const known of KNOWN) rest = rest.replace(known, ' ');
-    const named = BRANCH.exec(rest);
-    if (named) { branch = named[1].trim(); rest = rest.replace(BRANCH, ' '); }
-    const dated = DATE.exec(rest);
-    if (dated) { date = { day: Number(dated[1]), month: MONTHS[dated[2]] }; rest = rest.replace(DATE, ' '); if (!named) branch = null; }
-    if (/[\p{L}\d]/u.test(rest)) throw new Error(`uz: words not understood: «${rest.replace(/\s+/g, ' ').trim().slice(0, 120)}»`);
+  // PHP writes an empty map as `[]`.
+  const kept = queue.schedule == null || (Array.isArray(queue.schedule) && !queue.schedule.length) ? {} : queue.schedule;
+  if (typeof kept !== 'object' || Array.isArray(kept)) throw new Error(`uz: queue ${number}: hours that are not kept by day`);
+  for (const day of Object.keys(kept)) {
+    if (!WEEKDAYS.includes(day)) throw new Error(`uz: queue ${number}: a day named «${day.slice(0, 40)}»`);
+  }
+  return {
+    number,
+    station: queue.outage_station_id ?? null,
+    status,
+    updated: typeof queue.updated_at === 'string' ? queue.updated_at : null,
+    // No state, no hours on the page: «Відключення не заплановані».
+    schedule: status === null ? {} : kept
   };
-
-  let at = 0;
-  for (const table of body.matchAll(/<table[\s\S]*?<\/table>/gi)) {
-    words(body.slice(at, table.index));
-    if (!date) throw new Error('uz: a table with no date above it');
-    blocks.push({ ...date, branch, slots: slotsOf(table[0]) });
-    // A table answers the order above it, if there was one: the page's last word is then the table.
-    emergency = null;
-    at = table.index + table[0].length;
-  }
-  words(body.slice(at));
-  if (/<table/i.test(body.slice(at))) throw new Error('uz: a table that does not close');
-  return { blocks, emergency };
 }
 
-/** «28 листопада» → the Kyiv day it names, of the year that puts it nearest to now. */
-export function dayOf({ day, month }, now = new Date()) {
-  const year = now.getUTCFullYear();
-  const candidates = [year - 1, year, year + 1].map((y) => kyivDayStart(new Date(Date.UTC(y, month - 1, day, 12))));
-  return candidates.sort((a, b) => Math.abs(a * 1000 - now.getTime()) - Math.abs(b * 1000 - now.getTime()))[0];
-}
-
-/** An order is believed for this long after the date it carries: the page is not always taken down when it ends. */
-export const EMERGENCY_MAX_AGE_DAYS = 3;
+const SLOT = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/;
 
 /**
- * What the announcement says of today and later, as the canonical `fact`: every half-hour an interval touches is without
- * power — «00-00 00-12» darkens the first half-hour, «07:10 08:00» the hour from 07:00 — because a cut warned of and not made
- * costs less than one made and not warned of.
+ * «10:30-17:30» and its like → the day's 48 half-hours. Every half-hour an interval touches is without power, as the page
+ * itself draws it; «21:00-00:00» ends at midnight.
  */
-export function factOf({ blocks, emergency }, now = new Date()) {
-  const today = kyivDayStart(now);
-  const byDay = new Map();
-  for (const block of blocks) {
-    const epoch = dayOf(block, now);
-    if (byDay.has(epoch)) {
-      const names = [byDay.get(epoch).branch, block.branch].filter(Boolean).map((name) => `«${name}»`).join(' and ');
-      throw new Error(`uz: two tables for one day${names ? ` (${names})` : ''}; which one an address is under is not said`);
+export function halvesOf(slots) {
+  if (!Array.isArray(slots)) throw new Error('uz: the hours of a day are not a list');
+  const halves = Array(48).fill('on');
+  for (const slot of slots) {
+    const match = SLOT.exec(String(slot).trim());
+    const [fromHour, fromMinute, toHour, toMinute] = match ? match.slice(1).map(Number) : [];
+    const from = fromHour * 60 + fromMinute;
+    const to = toHour * 60 + toMinute || 24 * 60;
+    if (!match || fromMinute > 59 || toMinute > 59 || to > 24 * 60 || !(from < to)) {
+      throw new Error(`uz: «${String(slot).slice(0, 40)}» is not an interval of the day`);
     }
-    byDay.set(epoch, block);
+    halves.fill('off', Math.floor(from / 30), Math.ceil(to / 30));
   }
+  return halves;
+}
+
+/**
+ * Today's and tomorrow's rows out of the queues' answers, as the canonical `fact.data`.
+ *
+ * @param {Array<ReturnType<typeof queueOf>>} records one for each queue of the region
+ */
+export function factOf(records, now = new Date()) {
+  const today = kyivDayStart(now);
+  const kept = new Set(records.flatMap((record) => Object.keys(record.schedule)));
+  const ahead = [2, 3].map((offset) => weekdayOf(dayAfter(today, offset))).filter((day) => kept.has(day));
+  if (ahead.length) throw new Error(`uz: hours kept under ${ahead.join(' and ')}: this week's cannot be told from last week's`);
 
   const data = {};
-  for (const [epoch, block] of byDay) {
-    if (epoch < today) continue;
-    const halves = Object.fromEntries(NATIONAL_QUEUES.map((queue) => [queue, Array(48).fill('on')]));
-    for (const { from, to, queues } of block.slots) {
-      for (const queue of queues) halves[queue].fill('off', Math.floor(from / 30), Math.ceil(to / 30));
-    }
-    data[epoch] = Object.fromEntries(NATIONAL_QUEUES.map((queue) => [
-      `GPV${queue}`,
-      Object.fromEntries(Array.from({ length: 24 }, (_, hour) => [String(hour + 1), hourStateFromHalves(halves[queue][hour * 2], halves[queue][hour * 2 + 1])]))
-    ]));
+  for (const epoch of [today, dayAfter(today, 1)]) {
+    const day = weekdayOf(epoch);
+    if (!records.some((record) => record.schedule[day])) continue;
+    data[epoch] = Object.fromEntries(records.map((record) => {
+      const halves = halvesOf(record.schedule[day] ?? []);
+      return [
+        `GPV${record.number}`,
+        Object.fromEntries(Array.from({ length: 24 }, (_, hour) => [String(hour + 1), hourStateFromHalves(halves[hour * 2], halves[hour * 2 + 1])]))
+      ];
+    }));
   }
-
-  const fact = { data };
-  if (emergency) {
-    const since = dayOf(emergency, now);
-    if (since <= today && today - since <= EMERGENCY_MAX_AGE_DAYS * 86400) {
-      const month = Object.keys(MONTHS).find((name) => MONTHS[name] === emergency.month);
-      fact.emergency = [today];
-      fact.emergencyNote = `за повідомленням Укрзалізниці від ${emergency.day} ${month}, в області застосовано аварійні відключення`;
-    }
-  }
-  return fact;
+  return data;
 }
 
-export async function fetchRegion(region, { now = new Date() } = {}) {
-  if (!region.uz?.page) throw new Error(`uz adapter has no page for "${region.id}"`);
-  const { data, emergency, emergencyNote } = factOf(parseAnnouncement(await getText(pageURL(region.uz.page))), now);
+/** All twelve answers together may take this long; past it the region is given up for the cycle. */
+export const BUDGET_MS = 60_000;
+/**
+ * The service's origin answers «error code: 525» for some seconds at a time (17 December 2026: four tries in six seconds all
+ * met it, a try eight seconds later did not). So a failed request is asked again after a pause longer than the mirror's usual
+ * one, while the budget lasts; an answer that is a refusal (a 4xx, or no JSON) is not asked again.
+ */
+export const TRIES = 6;
+const RETRY_PAUSE_MS = 5_000;
+
+async function ask(get, url, { deadline, retryMs }) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await get(url, { retries: 0, timeoutMs: 10_000 });
+    } catch (error) {
+      if (error?.retry === false || attempt >= TRIES || Date.now() + retryMs > deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryMs));
+    }
+  }
+}
+
+const NOTE_REGION = 'за повідомленням Укрзалізниці, в області введено екстрені відключення; графіки не діють';
+const NOTE_QUEUE = 'за повідомленням Укрзалізниці, графік черги не діє через екстрене відключення';
+
+export async function fetchRegion(region, { now = new Date(), get = getJSON, pauseMs = 300, retryMs = RETRY_PAUSE_MS } = {}) {
+  const { region: id, addresses } = region.uz ?? {};
+  if (!id || !addresses) throw new Error(`uz adapter has no addresses for "${region.id}"`);
+  const numbers = NATIONAL_QUEUES.filter((number) => addresses[number]?.length);
+  if (!numbers.length) throw new Error(`uz adapter has no addresses for "${region.id}"`);
+
+  const started = Date.now();
+  const records = [];
+  let regionEmergency = false;
+  let asked = 0;
+  for (const number of numbers) {
+    let record = null;
+    for (const address of addresses[number]) {
+      if (Date.now() - started > BUDGET_MS) throw new Error(`uz: ${asked} answers took over ${BUDGET_MS / 1000} s`);
+      if (asked++ && pauseMs) await new Promise((resolve) => setTimeout(resolve, pauseMs));
+      const answer = await ask(get, searchURL(id, address), { deadline: started + BUDGET_MS, retryMs });
+      if (answer?.status === 'region_emergency') regionEmergency = true;
+      record = queueOf(answer, number);
+      if (record) break;
+    }
+    // Under the oblast's order the page shows the order alone; whether the answer still carries queues is not known.
+    if (!record && !regionEmergency) throw new Error(`uz: none of the addresses kept for queue ${number} answers it any more`);
+    if (record) records.push(record);
+  }
+
+  const stations = [...new Set(records.map((record) => record.station))];
+  if (stations.length > 1) throw new Error(`uz: queues of ${stations.length} departments (${stations.join(', ')}) in one region`);
+
+  const today = kyivDayStart(now);
+  const whole = records.length === numbers.length;
+  const stamps = records.map((record) => Date.parse(record.updated ?? '')).filter(Number.isFinite);
   const snapshot = buildSnapshot({
     regionId: region.id,
     title: region.title,
-    queues: queueNames(NATIONAL_QUEUES),
-    fact: data,
-    todayEpoch: kyivDayStart(now),
+    queues: queueNames(numbers),
+    fact: whole ? factOf(records, now) : {},
+    todayEpoch: today,
+    update: stamps.length ? new Date(Math.max(...stamps)).toISOString() : null,
     source: 'uz'
   });
-  return emergency ? { ...snapshot, fact: { ...snapshot.fact, emergency, emergencyNote } } : snapshot;
+
+  const stopped = records.filter((record) => record.status === 'queue_emergency').map((record) => `GPV${record.number}`);
+  if (regionEmergency || (stopped.length && stopped.length === numbers.length)) {
+    return { ...snapshot, fact: { ...snapshot.fact, emergency: [today], emergencyNote: regionEmergency ? NOTE_REGION : NOTE_QUEUE } };
+  }
+  if (stopped.length) {
+    return { ...snapshot, fact: { ...snapshot.fact, queueEmergency: { queues: stopped, days: [today], note: NOTE_QUEUE } } };
+  }
+  return snapshot;
 }
