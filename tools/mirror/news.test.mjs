@@ -249,8 +249,8 @@ test('a day that vanishes and comes back as it was is not news', () => {
   assert.equal(kyiv.read(t + 62 * MIN, changed).sent.length, 0);
   const { sent } = kyiv.read(t + 64 * MIN, changed);
   assert.deepEqual(sent.map((event) => [event.queue, event.kind]), [['GPV3.1', 'revised']]);
-  assert.equal(sent[0].text.title, 'Графік на завтра змінено');
-  assert.equal(sent[0].text.body, 'Пт, 9 жовтня, тепер: без світла 07:00–10:30 (разом 3 год 30 хв, на 30 хв більше).');
+  assert.equal(sent[0].text.title, 'Час вимкнення на завтра змінився');
+  assert.equal(sent[0].text.body, 'Пт, 9 жовтня. Було: 07:00–10:00. Тепер: 07:00–10:30 (разом 3 год 30 хв, на 30 хв більше).');
 });
 
 test('midnight changes nothing, drops yesterday, and a change settling across it is today\'s', () => {
@@ -272,9 +272,9 @@ test('midnight changes nothing, drops yesterday, and a change settling across it
   late.read(at('2026-10-08 23:56'), revised);
   const { sent } = late.read(at('2026-10-09 00:01'), revised);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].text.title, 'Оперативні зміни в графіку');
+  assert.equal(sent[0].text.title, 'Час вимкнення змінився');
   // Only from 01:00 on: the cut under way at 00:01 is not repeated back.
-  assert.equal(sent[0].text.body, 'Далі сьогодні без світла 01:00–02:00, 09:00–12:00 (на 1 год більше).');
+  assert.equal(sent[0].text.body, 'Сьогодні було: 01:00–02:00, 09:00–11:00. Тепер: 01:00–02:00, 09:00–12:00 (на 1 год більше).');
 });
 
 // --- Today
@@ -299,9 +299,9 @@ test('today counts from the next full hour: past slots, the current hour and М�
   const { sent } = mykolaiv.read(t + 32 * MIN, later);
   assert.deepEqual(sent.map((event) => event.kind), ['revised']);
   assert.deepEqual(sent[0].text, {
-    title: 'Оперативні зміни в графіку',
+    title: 'Час вимкнення змінився',
     subtitle: `${MYKOLAIV.title} · Черга 3.1`,
-    body: 'Далі сьогодні без світла 17:00–20:00 (на 1 год більше).'
+    body: 'Сьогодні було: 18:00–20:00. Тепер: 17:00–20:00 (на 1 год більше).'
   });
 });
 
@@ -331,17 +331,17 @@ test('an outage called off for the half-hour not yet begun is news, hour after h
   assert.equal(region.read(t, plan('10:00-12:00', '19:00-22:30')).sent.length, 0, 'read once');
   const first = region.read(t + 2 * MIN, plan('10:00-12:00', '19:00-22:30')).sent;
   assert.deepEqual(first.map((event) => event.kind), ['revised']);
-  assert.deepEqual(body(first), ['Далі сьогодні без світла 10:00–12:00, 19:00–22:30 (на 30 хв менше).']);
+  assert.deepEqual(body(first), ['Сьогодні було: 09:30–12:00, 19:00–22:30. Тепер: 10:00–12:00, 19:00–22:30 (на 30 хв менше).']);
   for (const minute of [20, 40, 60]) assert.equal(region.read(t + minute * MIN, plan('10:00-12:00', '19:00-22:30')).sent.length, 0);
 
   region.read(t + 72 * MIN, plan('11:00-12:00', '19:00-22:30'));                                     // 10:15
   assert.deepEqual(body(region.read(t + 74 * MIN, plan('11:00-12:00', '19:00-22:30')).sent),
-    ['Далі сьогодні без світла 11:00–12:00, 19:00–22:30 (на 30 хв менше).']);
+    ['Сьогодні було: 10:30–12:00, 19:00–22:30. Тепер: 11:00–12:00, 19:00–22:30 (на 30 хв менше).']);
   region.read(t + 100 * MIN, plan('11:00-12:00', '19:00-22:30'));
 
   region.read(t + 120 * MIN, plan('19:00-22:30'));                                                    // 11:03
   assert.deepEqual(body(region.read(t + 122 * MIN, plan('19:00-22:30')).sent),
-    ['Далі сьогодні без світла 19:00–22:30 (на 30 хв менше).']);
+    ['Сьогодні було: 11:30–12:00, 19:00–22:30. Тепер: 19:00–22:30 (на 30 хв менше).']);
 });
 
 test('called off with nothing left of the day is «не заплановано», and too late to say once the half-hour has begun', () => {
@@ -390,7 +390,7 @@ test('past the day\'s five, an outage a change brings near is still said — thr
   const { sent } = region.read(t + 182 * MIN, plan('17:00-19:00'));
   assert.deepEqual(sent.map((event) => event.kind), ['revised']);
   // Against the table before it, 18:30–21:00: the total says less, the hours say when.
-  assert.equal(sent[0].text.body, 'Далі сьогодні без світла 17:00–19:00 (на 30 хв менше).');
+  assert.equal(sent[0].text.body, 'Сьогодні було: 18:30–21:00. Тепер: 17:00–19:00 (на 30 хв менше).');
   // The sixth of the day, and it rings: an outage nearer than people were told is what a sound is for.
   assert.equal(sent[0].message.message.apns.payload.aps.sound, 'default');
   assert.equal(sent[0].message.message.apns.payload.aps['interruption-level'], 'active');
@@ -816,8 +816,8 @@ test('a day adopted at bootstrap that then changes is «змінено», never 
   const changed = poltava({ [TOMORROW]: day({ 'GPV3.1': dark('08:00-11:00') }) });
   kyiv.read(t + 2 * MIN, changed);
   const { sent } = kyiv.read(t + 4 * MIN, changed);
-  assert.deepEqual(sent.map((event) => [event.kind, event.text.title]), [['revised', 'Графік на завтра змінено']]);
-  assert.match(sent[0].text.body, /час змінився/);
+  assert.deepEqual(sent.map((event) => [event.kind, event.text.title]), [['revised', 'Час вимкнення на завтра змінився']]);
+  assert.match(sent[0].text.body, /Було: 07:00–10:00\. Тепер: 08:00–11:00 \(разом 3 год\)\./);
 });
 
 // --- Emergency
@@ -1159,4 +1159,29 @@ test('at night an outage a change puts before the morning is a banner without a 
     poltava({ [TODAY]: day({ 'GPV1.1': dark('14:00-16:00', '18:30-21:00') }) }));
   assert.equal(noon[0].beforeMorning, undefined);
   assert.equal(aps(noon[0]).sound, 'default');
+});
+
+test('a change of hours says that the time moved and what it was; an outage where none was left is «додали»', () => {
+  // The afternoon had no outage left, and the operator adds one: there is no «було» to quote.
+  const mykolaiv = reader(MYKOLAIV);
+  const t = at('2026-10-08 14:10');
+  mykolaiv.read(t - 2 * MIN, served(MYKOLAIV, { [TODAY]: day({ 'GPV3.1': dark('08:00-10:00') }) }));
+  const added = served(MYKOLAIV, { [TODAY]: day({ 'GPV3.1': dark('08:00-10:00', '17:00-20:00') }) });
+  mykolaiv.read(t, added);
+  const first = mykolaiv.read(t + 2 * MIN, added).sent;
+  assert.deepEqual(first.map((event) => event.text), [{
+    title: 'Сьогодні додали вимкнення',
+    subtitle: `${MYKOLAIV.title} · Черга 3.1`,
+    body: 'Далі сьогодні без світла 17:00–20:00. За попереднім графіком вимкнень уже не було.'
+  }]);
+
+  // Then it moves: the hours before stand beside the hours now.
+  const moved = served(MYKOLAIV, { [TODAY]: day({ 'GPV3.1': dark('08:00-10:00', '18:00-21:00') }) });
+  mykolaiv.read(t + 30 * MIN, moved);
+  const second = mykolaiv.read(t + 32 * MIN, moved).sent;
+  assert.deepEqual(second.map((event) => event.text), [{
+    title: 'Час вимкнення змінився',
+    subtitle: `${MYKOLAIV.title} · Черга 3.1`,
+    body: 'Сьогодні було: 17:00–20:00. Тепер: 18:00–21:00 (тривалість та сама).'
+  }]);
 });
