@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { getJSON } from '../lib/http.mjs';
 import { buildSnapshot, hourStateFromHalves, kyivDayStart, queueNames, NATIONAL_QUEUES } from '../lib/canonical.mjs';
 
@@ -24,9 +25,12 @@ import { buildSnapshot, hourStateFromHalves, kyivDayStart, queueNames, NATIONAL_
  *
  * — The date. Hours are kept under the name of a weekday, and the page shows «today» and «tomorrow» by looking up those two
  *   names; that Thursday the answer still had Tuesday and Wednesday in it. So a name can be last week's as well as this
- *   week's. While the days two and three ahead are absent from every queue, nothing is being kept for five days, and today's
- *   and tomorrow's names can only be this week's. Once one of them is there the answer is refused whole — the region then
- *   reads as one the mirror cannot see, with the operator's page to go to, which is true, where a guessed day would not be.
+ *   week's, and the answer does not say which. The reader keeps, for every queue and name, what the hours were and the
+ *   earliest day they can have been typed on (`sinceOf`): the day of the reading before the one that found them changed —
+ *   or, where nothing is remembered, the day the queue's record was made. Hours are typed for a day that is still to come,
+ *   so those typed no earlier than six days before a date are that date's; older ones may be the week before's, and a day
+ *   that has any such is left out as not published — which is what it is, or cannot be told from it. (Hours typed again
+ *   exactly as they stood a week before are not seen as typed again; that day is then left out too.)
  * — A queue with no hours under a day that others have hours under: the page says «Відключення не заплановані», and so does
  *   the row. A day nobody has hours under is a day not published yet, and is left out.
  * — Whether the hours hold. `queue_status` «queue_emergency» is the page's «Графік наразі не діє через екстрене відключення»
@@ -85,9 +89,51 @@ export function queueOf(answer, number) {
     station: queue.outage_station_id ?? null,
     status,
     updated: typeof queue.updated_at === 'string' ? queue.updated_at : null,
+    created: typeof queue.created_at === 'string' ? queue.created_at : null,
+    // Everything kept under the names of weekdays, shown or not: what `sinceOf` follows.
+    kept,
     // No state, no hours on the page: «Відключення не заплановані».
     schedule: status === null ? {} : kept
   };
+}
+
+const DAY_SECONDS = 86_400;
+const typed = (slots) => createHash('sha1').update(JSON.stringify(slots)).digest('hex').slice(0, 12);
+
+/**
+ * For every queue and weekday name, the earliest Kyiv day its hours can have been typed on.
+ *
+ * `previous.meta.uzKept` is what the reading before this one left: `{ [queue]: { at, days: { [weekday]: [mark, since] } } }`,
+ * `at` being the day of that reading. Hours that differ from the ones remembered, or that were not there, were typed after
+ * it; with nothing remembered of the queue, no earlier than its record was made.
+ *
+ * @returns {{ records: Array<object>, kept: object }} the records with `since: { [weekday]: epoch|null }`, and what to remember
+ */
+export function sinceOf(records, previous, now = new Date()) {
+  const today = kyivDayStart(now);
+  const remembered = previous?.meta?.uzKept ?? {};
+  const kept = {};
+  const dated = records.map((record) => {
+    const was = remembered[record.number];
+    const made = Date.parse(record.created ?? '');
+    const born = Number.isFinite(made) ? Math.min(kyivDayStart(new Date(made)), today) : null;
+    const seen = Number.isFinite(was?.at) ? Math.min(was.at, today) : null;
+    const days = {};
+    for (const [day, slots] of Object.entries(record.kept ?? record.schedule)) {
+      const mark = typed(slots);
+      const old = was?.days?.[day];
+      days[day] = Array.isArray(old) && old[0] === mark ? [mark, Number.isFinite(old[1]) ? old[1] : null] : [mark, was ? seen : born];
+    }
+    kept[record.number] = { at: today, days };
+    return { ...record, since: Object.fromEntries(Object.entries(days).map(([day, [, since]]) => [day, since])) };
+  });
+  // A queue not read this time (the oblast's order in place of everything) keeps what was remembered of it.
+  return { records: dated, kept: { ...remembered, ...kept } };
+}
+
+/** Typed on `since` or later, for a day still to come then: this `epoch`'s, if it is less than a week on. */
+function typedFor(since, epoch) {
+  return Number.isFinite(since) && epoch >= since && Math.round((epoch - since) / DAY_SECONDS) <= 6;
 }
 
 const SLOT = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/;
@@ -115,18 +161,17 @@ export function halvesOf(slots) {
 /**
  * Today's and tomorrow's rows out of the queues' answers, as the canonical `fact.data`.
  *
- * @param {Array<ReturnType<typeof queueOf>>} records one for each queue of the region
+ * @param {Array<object>} records one for each queue of the region, dated by `sinceOf`
  */
 export function factOf(records, now = new Date()) {
   const today = kyivDayStart(now);
-  const kept = new Set(records.flatMap((record) => Object.keys(record.schedule)));
-  const ahead = [2, 3].map((offset) => weekdayOf(dayAfter(today, offset))).filter((day) => kept.has(day));
-  if (ahead.length) throw new Error(`uz: hours kept under ${ahead.join(' and ')}: this week's cannot be told from last week's`);
-
   const data = {};
   for (const epoch of [today, dayAfter(today, 1)]) {
     const day = weekdayOf(epoch);
-    if (!records.some((record) => record.schedule[day])) continue;
+    const holders = records.filter((record) => record.schedule[day]);
+    if (!holders.length) continue;
+    // Somebody's hours under this name may be the week before's: the day is not published yet, for all that can be told.
+    if (holders.some((record) => !typedFor(record.since?.[day], epoch))) continue;
     data[epoch] = Object.fromEntries(records.map((record) => {
       const halves = halvesOf(record.schedule[day] ?? []);
       return [
@@ -193,15 +238,18 @@ export async function fetchRegion(region, { now = new Date(), get = getJSON, pau
   const today = kyivDayStart(now);
   const whole = records.length === numbers.length;
   const stamps = records.map((record) => Date.parse(record.updated ?? '')).filter(Number.isFinite);
-  const snapshot = buildSnapshot({
+  const { records: dated, kept } = sinceOf(records, region.previous, now);
+  const built = buildSnapshot({
     regionId: region.id,
     title: region.title,
     queues: queueNames(numbers),
-    fact: whole ? factOf(records, now) : {},
+    fact: whole ? factOf(dated, now) : {},
     todayEpoch: today,
     update: stamps.length ? new Date(Math.max(...stamps)).toISOString() : null,
     source: 'uz'
   });
+  // Carried in the file the next reading is handed as `previous`; the app does not read it.
+  const snapshot = { ...built, meta: { ...built.meta, uzKept: kept } };
 
   const stopped = records.filter((record) => record.status === 'queue_emergency').map((record) => `GPV${record.number}`);
   if (regionEmergency || (stopped.length && stopped.length === numbers.length)) {

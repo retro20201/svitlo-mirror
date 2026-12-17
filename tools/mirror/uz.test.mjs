@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SITE, TRIES, factOf, fetchRegion, halvesOf, queueOf, searchURL, weekdayOf } from './sources/uz.mjs';
+import { SITE, TRIES, factOf, fetchRegion, halvesOf, queueOf, searchURL, sinceOf, weekdayOf } from './sources/uz.mjs';
 import { REGIONS, hasEmergencySignal } from './regions.mjs';
 import { NATIONAL_QUEUES, hasSchedule, kyivDayStart, statusFor, validate } from './lib/canonical.mjs';
 
 // What energy.uz.gov.ua answered on Thursday 17 December 2026, about 16:20 Kyiv time, for every address kept for the region:
-// queue → the answers, in the order of `region.uz.addresses[queue]`.
+// queue → the answers, in the order of `region.uz.addresses[queue]`. (The second of 1.2 was asked at 22:00: the house in Київ
+// kept for it until then had stopped answering any queue, and the queue's record had not changed since 16:20.)
 const ANSWERS = JSON.parse(readFileSync(new URL('./uz.fixture-2026-12-17.json', import.meta.url), 'utf8'));
 const REGION = REGIONS.find((region) => region.id === 'uz-kyiv-region');
 const DEC_17 = new Date('2026-12-17T14:20:00Z');
@@ -31,13 +32,16 @@ function service(changed = {}) {
 }
 const first = (number) => searchURL(REGION.uz.region, REGION.uz.addresses[number][0]);
 const second = (number) => searchURL(REGION.uz.region, REGION.uz.addresses[number][1]);
-const read = (changed, now = DEC_17) => fetchRegion({ ...REGION, previous: null }, { now, pauseMs: 0, retryMs: 0, get: service(changed).get });
+const read = (changed, now = DEC_17, previous = null) => fetchRegion({ ...REGION, previous }, { now, pauseMs: 0, retryMs: 0, get: service(changed).get });
 const records = () => NATIONAL_QUEUES.map((number) => queueOf(ANSWERS[number][0], number));
 const withDay = (list, day, slots, only = () => true) => list.map((record) => (
-  only(record) ? { ...record, schedule: { ...record.schedule, [day]: slots } } : record));
-const withoutDay = (list, ...days) => list.map((record) => ({
-  ...record, schedule: Object.fromEntries(Object.entries(record.schedule).filter(([day]) => !days.includes(day)))
-}));
+  only(record) ? { ...record, schedule: { ...record.schedule, [day]: slots }, kept: { ...record.kept, [day]: slots } } : record));
+const without = (kept, days) => Object.fromEntries(Object.entries(kept).filter(([day]) => !days.includes(day)));
+const withoutDay = (list, ...days) => list.map((record) => ({ ...record, schedule: without(record.schedule, days), kept: without(record.kept, days) }));
+/** The records as a reading dates them: with nothing remembered, by the day the queues' records were made — Tuesday 15 December. */
+const dated = (list, now = DEC_17, previous = null) => sinceOf(list, previous, now).records;
+/** What a reading of `list` at `now` leaves for the next one. */
+const left = (list, now, previous = null) => ({ meta: { uzKept: sinceOf(list, previous, now).kept } });
 
 test('the region: twelve addresses asked, one after another, and a snapshot the app can show', async () => {
   assert.equal(REGION.source, 'uz');
@@ -93,37 +97,93 @@ test('both addresses of a queue answer the same queue with the same hours', () =
 test('tomorrow is there once somebody has hours under its name; a queue without any that day has light', () => {
   const day = kyivDayStart(DEC_17);
   const next = kyivDayStart(new Date('2026-12-18T10:00:00Z'));
-  const data = factOf(withDay(records(), 'friday', ['06:00-09:30', '18:00-20:00'], (record) => record.number !== '2.2'), DEC_17);
+  const data = factOf(dated(withDay(records(), 'friday', ['06:00-09:30', '18:00-20:00'], (record) => record.number !== '2.2')), DEC_17);
 
   assert.deepEqual(Object.keys(data), [String(day), String(next)]);
   assert.equal(row(data, next, '1.1'), '......XXX<........XX....');
   assert.equal(row(data, next, '2.2'), '.'.repeat(24));
   // An empty list is a day with no cuts for that queue, and a day all the same.
-  const quiet = factOf(withDay(withoutDay(records(), 'thursday'), 'thursday', [], (record) => record.number === '1.1'), DEC_17);
+  const quiet = factOf(dated(withDay(withoutDay(records(), 'thursday'), 'thursday', [], (record) => record.number === '1.1')), DEC_17);
   assert.equal(row(quiet, day, '4.1'), '.'.repeat(24));
 });
 
 test('a day nobody has hours under is not published, and is left out', () => {
-  assert.deepEqual(factOf(withoutDay(records(), 'thursday'), DEC_17), {});
+  assert.deepEqual(factOf(dated(withoutDay(records(), 'thursday')), DEC_17), {});
   // Friday morning, with nothing typed since: Thursday is yesterday's.
-  assert.deepEqual(factOf(records(), new Date('2026-12-18T05:00:00Z')), {});
+  const friday = new Date('2026-12-18T05:00:00Z');
+  assert.deepEqual(factOf(dated(records(), friday), friday), {});
+  // Records not dated at all say nothing of any day.
+  assert.deepEqual(factOf(records(), DEC_17), {});
 });
 
-test('hours still kept from five days back cannot be told from this week\'s: refused', () => {
-  // On Saturday, Tuesday is the name of the day three ahead as well as of the day four back.
+test('days gone by stay in the answer: no obstacle while the records are less than a week old', () => {
+  // On Saturday the answer still has Tuesday — the name of the day three ahead as well as of the day four back. The queues'
+  // records were made on Tuesday the 15th: nothing in them is older, and Saturday's hours are this Saturday's.
   const saturday = new Date('2026-12-19T10:00:00Z');
-  assert.throws(() => factOf(withDay(records(), 'saturday', ['08:00-10:00']), saturday), /hours kept under tuesday: this week's cannot be told/u);
-  // With Tuesday gone, Wednesday and Thursday are behind and Saturday is today.
-  const kept = withDay(withoutDay(records(), 'tuesday'), 'saturday', ['08:00-10:00']);
-  assert.deepEqual(Object.keys(factOf(kept, saturday)), [String(kyivDayStart(saturday))]);
-  assert.throws(() => factOf(withDay(records(), 'sunday', ['08:00-10:00']), new Date('2026-12-18T10:00:00Z')), /hours kept under sunday/u);
+  const data = factOf(dated(withDay(records(), 'saturday', ['08:00-10:00']), saturday), saturday);
+  assert.deepEqual(Object.keys(data), [String(kyivDayStart(saturday))]);
+  assert.equal(row(data, kyivDayStart(saturday), '3.1'), '........XX..............');
+  // Monday the 21st: Monday's are; Tuesday's, tomorrow's name, may be those of the 15th.
+  const monday = new Date('2026-12-21T10:00:00Z');
+  assert.deepEqual(Object.keys(factOf(dated(withDay(records(), 'monday', ['08:00-10:00']), monday), monday)), [String(kyivDayStart(monday))]);
+});
+
+test('a week on, a name\'s hours are the week before\'s until they are typed again', () => {
+  const monday = new Date('2026-12-21T18:00:00Z');
+  const tuesday = new Date('2026-12-22T06:00:00Z');
+  const day = kyivDayStart(tuesday);
+  // Nothing remembered: Tuesday's hours have been there since the 15th, for all the answer says.
+  assert.deepEqual(factOf(dated(records(), tuesday), tuesday), {});
+
+  // Read on Monday evening with other hours under Tuesday, and on Tuesday morning with these: typed in between.
+  const before = left(withDay(records(), 'tuesday', ['01:00-02:00']), monday);
+  const after = dated(records(), tuesday, before);
+  assert.equal(after[0].since.tuesday, kyivDayStart(monday));
+  assert.equal(after[0].since.wednesday, kyivDayStart(new Date('2026-12-15T10:00:00Z')), 'what did not change keeps its day');
+  const data = factOf(after, tuesday);
+  assert.deepEqual(Object.keys(data), [String(day)], 'and Wednesday, not typed again, is not tomorrow');
+  assert.equal(row(data, day, '3.2'), halves(ANSWERS['3.2'][0].queues[0].schedule.tuesday).match(/../gu).map((pair) => ({ XX: 'X', '..': '.', 'X.': '<', '.X': '>' })[pair]).join(''));
+
+  // One queue's hours not typed again while the others' were: the day cannot be shown whole, and is left out.
+  const partly = left(withDay(records(), 'tuesday', ['01:00-02:00'], (record) => record.number !== '6.2'), monday);
+  assert.deepEqual(factOf(dated(records(), tuesday, partly), tuesday), {});
+  // A name that was not there on Monday and is on Tuesday was typed since.
+  const absent = left(withoutDay(records(), 'tuesday'), monday);
+  assert.deepEqual(Object.keys(factOf(dated(records(), tuesday, absent), tuesday)), [String(day)]);
+  // And it stays this week's on the reading after, when nothing differs any more.
+  const again = left(records(), tuesday, before);
+  assert.deepEqual(Object.keys(factOf(dated(records(), tuesday, again), tuesday)), [String(day)]);
+});
+
+test('what is remembered goes out with the snapshot and comes back with the next reading', async () => {
+  const thursday = await read();
+  const kept = thursday.meta.uzKept;
+  assert.deepEqual(Object.keys(kept), NATIONAL_QUEUES);
+  assert.equal(kept['3.2'].at, kyivDayStart(DEC_17));
+  assert.deepEqual(Object.keys(kept['3.2'].days).sort(), ['thursday', 'tuesday', 'wednesday']);
+  assert.match(kept['3.2'].days.thursday[0], /^[0-9a-f]{12}$/u);
+  assert.equal(thursday.meta.source, 'uz');
+
+  // Ten minutes later, the same answers: the same file, to the letter.
+  const later = await read({}, new Date(DEC_17.getTime() + 600_000), thursday);
+  assert.deepEqual(later.meta, thursday.meta);
+  assert.deepEqual(later.fact.data, thursday.fact.data);
+
+  // A queue whose hours the page hides for a while is followed all the same: shown again, they are no newer than they were.
+  const hidden = await read({ [first('5.1')]: (answer) => ({ ...answer, queue_status: null }) }, DEC_17, thursday);
+  assert.deepEqual(hidden.meta.uzKept['5.1'].days, kept['5.1'].days);
+
+  // Under the oblast's order with no queues in the answers, what was remembered is kept for the day they return.
+  const bare = await read({ '*': { status: 'region_emergency', queues: [] } }, DEC_17, thursday);
+  assert.deepEqual(bare.meta.uzKept, kept);
 });
 
 test('the weekday is Kyiv\'s, the night the clocks go back included', () => {
   assert.equal(weekdayOf(kyivDayStart(DEC_17)), 'thursday');
   assert.equal(weekdayOf(kyivDayStart(new Date('2026-12-17T22:30:00Z'))), 'friday');
   assert.equal(weekdayOf(kyivDayStart(new Date('2026-10-25T10:00:00Z'))), 'sunday');
-  const data = factOf([{ number: '1.1', schedule: { saturday: ['01:00-02:00'], sunday: ['03:00-04:30'] } }], new Date('2026-10-24T10:00:00Z'));
+  const record = { number: '1.1', created: '2026-10-23T08:00:00Z', schedule: { saturday: ['01:00-02:00'], sunday: ['03:00-04:30'] } };
+  const data = factOf(dated([record], new Date('2026-10-24T10:00:00Z')), new Date('2026-10-24T10:00:00Z'));
   assert.deepEqual(Object.keys(data).map(Number), [kyivDayStart(new Date('2026-10-24T10:00:00Z')), kyivDayStart(new Date('2026-10-25T10:00:00Z'))]);
 });
 
