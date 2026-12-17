@@ -166,6 +166,9 @@ test('an answer: the queue asked for, not an oblenergo\'s, and nothing guessed f
   listed.queues[0].schedule = ['08:00-10:00'];
   assert.throws(() => queueOf(listed, '3.2'), /not kept by day/u);
   assert.throws(() => queueOf({ message: 'Server Error' }, '3.2'), /no list of queues/u);
+  // The address taken off the queues, as the service says it: not this queue's, and not an answer to refuse.
+  assert.equal(queueOf({ status: 'none', message: 'no_outages' }, '3.2'), null);
+  assert.throws(() => queueOf({ status: 'none', queues: 'none' }, '3.2'), /no list of queues/u);
   assert.throws(() => queueOf(null, '3.2'), /no list of queues/u);
 });
 
@@ -179,6 +182,17 @@ test('an address moved to another queue: the second one kept is asked; with neit
 
   await assert.rejects(read({ [first('3.2')]: moved, [second('3.2')]: (answer) => ({ ...answer, queues: [] }) }),
     /none of the addresses kept for queue 3\.2 answers it any more/u);
+  // An address taken off the queues altogether (Київ, вул. Академіка Заболотного, 37, on the evening of 17 December 2026):
+  // the second one answers for the queue, and the day is read whole.
+  const gone = () => ({ status: 'none', message: 'no_outages' });
+  const off = service({ [first('1.2')]: gone });
+  const kept = await fetchRegion({ ...REGION, previous: null }, { now: DEC_17, pauseMs: 0, retryMs: 0, get: off.get });
+  assert.equal(off.asked.length, 13);
+  assert.deepEqual(off.asked.slice(1, 3), [first('1.2'), second('1.2')]);
+  assert.equal(Object.keys(kept.fact.data[kyivDayStart(DEC_17)]).length, 12);
+  await assert.rejects(read({ [first('1.2')]: gone, [second('1.2')]: gone }),
+    /none of the addresses kept for queue 1\.2 answers it any more/u);
+
   // The only address of 2.2.
   await assert.rejects(read({ [first('2.2')]: moved }), /queue 2\.2/u);
 });
