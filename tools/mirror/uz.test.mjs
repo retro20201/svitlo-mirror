@@ -1,144 +1,242 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dayOf, factOf, fetchRegion, pageURL, parseAnnouncement } from './sources/uz.mjs';
+import { SITE, TRIES, factOf, fetchRegion, halvesOf, queueOf, searchURL, weekdayOf } from './sources/uz.mjs';
 import { REGIONS, hasEmergencySignal } from './regions.mjs';
-import { hasSchedule, kyivDayStart, statusFor, validate } from './lib/canonical.mjs';
+import { NATIONAL_QUEUES, hasSchedule, kyivDayStart, statusFor, validate } from './lib/canonical.mjs';
 
-// The announcements of eight oblast pages of АТ «Укрзалізниця» as served on 28 November 2026, from the heading to the list of addresses.
-const PAGES = JSON.parse(readFileSync(new URL('./uz.fixture-2026-11-28.json', import.meta.url), 'utf8'));
-const NOV_28 = new Date('2026-11-28T09:30:00Z');
+// What energy.uz.gov.ua answered on Thursday 17 December 2026, about 16:20 Kyiv time, for every address kept for the region:
+// queue → the answers, in the order of `region.uz.addresses[queue]`.
+const ANSWERS = JSON.parse(readFileSync(new URL('./uz.fixture-2026-12-17.json', import.meta.url), 'utf8'));
+const REGION = REGIONS.find((region) => region.id === 'uz-kyiv-region');
+const DEC_17 = new Date('2026-12-17T14:20:00Z');
 const MARK = { yes: '.', no: 'X', first: '<', second: '>' };
-const row = (fact, day, queue) => Array.from({ length: 24 }, (_, hour) => MARK[fact.data[day][`GPV${queue}`][hour + 1]]).join('');
-const read = (name, now = NOV_28) => factOf(parseAnnouncement(PAGES[name]), now);
+const row = (data, day, queue) => Array.from({ length: 24 }, (_, hour) => MARK[data[day][`GPV${queue}`][hour + 1]]).join('');
+const halves = (slots) => halvesOf(slots).map((half) => (half === 'off' ? 'X' : '.')).join('');
 
-/** A page of the same make, for what the eight do not show. */
-const page = (...parts) => `<p><strong>Інформація про графіки погодинних відключень електроенергії споживачам, які приєднані до мереж системи розподілу АТ "Укрзалізниця"</strong></p>${parts.join('')}<p>Перелік адрес, що знеструмлюються</p>`;
-const table = (hours, queues) => `<table><tbody><tr><td><p>Години відключення</p></td>${hours.map((cell) => `<td>${cell.split(' ').map((time) => `<p>${time}</p>`).join('')}</td>`).join('')}</tr>` +
-  `<tr><td><p>№ черги ГПВ (підчерги)</p></td>${queues.map((cell) => `<td><p>${cell}</p></td>`).join('')}</tr></tbody></table>`;
-
-test('Київщина: the day and the queues under each interval, half-hours kept', () => {
-  const fact = read('kyiv-region');
-  const day = kyivDayStart(NOV_28);
-
-  assert.deepEqual(Object.keys(fact.data), [String(day)]);
-  assert.equal(Object.keys(fact.data[day]).length, 12);
-  // «06-00 08-00: 3(1) 4(1,2)», «08-00 11-30: 4(2) 5(1,2) 6(1,2)», «15-00 16-00: … 4(1,2) …», «16-00 18-30: … 4(1,2)».
-  assert.equal(row(fact, day, '4.2'), '......XXXXX<...XXX<.....');
-  assert.equal(row(fact, day, '3.1'), '......XX........XXXXXX..');
-  assert.equal(row(fact, day, '1.1'), '...........>XXX.XX<.....');
-  assert.equal(fact.emergency, undefined);
-});
-
-test('yesterday\'s table left on the page is not today\'s, and on its own day it is read', () => {
-  const today = read('rivne');
-  assert.deepEqual(Object.keys(today.data), [String(kyivDayStart(NOV_28))]);
-  assert.equal(row(today, kyivDayStart(NOV_28), '1.1'), '........XXX<............');
-
-  const yesterday = new Date('2026-11-27T09:30:00Z');
-  const both = read('rivne', yesterday);
-  assert.deepEqual(Object.keys(both.data), [String(kyivDayStart(yesterday)), String(kyivDayStart(NOV_28))]);
-  assert.equal(row(both, kyivDayStart(yesterday), '6.1'), '.................XXXX<..');
-});
-
-test('two railways in one oblast have a table each: refused, since the addresses do not say which', () => {
-  assert.throws(() => read('vinnytsia'), /two tables for one day \(«Південно-Західна залізниця» and «Одеська залізниця»\)/u);
-});
-
-test('a word that is not known refuses the page: «Відміна ГПВ» under a table', () => {
-  assert.throws(() => read('cherkasy'), /words not understood: «Відміна ГПВ»/u);
-  assert.throws(() => factOf(parseAnnouncement(page('<p>28 листопада</p>', table(['08-00 10-00'], ['1(1,2)']), '<p>Графік може бути скасовано</p>')), NOV_28), /words not understood/u);
-});
-
-test('an order in place of a table: «Аварійні відключення» today, for three days after its date', () => {
-  const fact = read('dnipropetrovsk');
-  assert.deepEqual(fact.data, {});
-  assert.deepEqual(fact.emergency, [kyivDayStart(NOV_28)]);
-  assert.equal(fact.emergencyNote, 'за повідомленням Укрзалізниці від 26 листопада, в області застосовано аварійні відключення');
-
-  const later = read('dnipropetrovsk', new Date('2026-12-02T09:30:00Z'));
-  assert.equal(later.emergency, undefined, 'a notice nobody took down is not believed for ever');
-
-  // A table under the order is the page's last word.
-  const answered = factOf(parseAnnouncement(page(
-    '<p>27 листопада В Київській області застосовані аварійні відключення електроенергії. Стежте за повідомленнями.</p>',
-    '<p>28 листопада</p>', table(['08-00 10-00'], ['1(1,2)'])
-  )), NOV_28);
-  assert.equal(answered.emergency, undefined);
-  assert.equal(row(answered, kyivDayStart(NOV_28), '1.2'), '........XX..............');
-});
-
-test('minutes that are no half-hour darken the half-hours they touch; intervals may overlap', () => {
-  const odesa = read('odesa');
-  const day = kyivDayStart(NOV_28);
-  // «06-00 08-00: 5(2) 2(1,2)» and «07:10 08:00: 6(1,2)»: 6.1 from 07:00.
-  assert.equal(row(odesa, day, '2.1'), '......XX................');
-  assert.equal(row(odesa, day, '6.1'), '.......X.....XXX........');
-
-  const fact = factOf(parseAnnouncement(page('<p>28 листопада</p>', table(['00-00 00-12', '14-00 15-20', '15:20 18.00'], ['5(1)', '4(1)', '3(2)']))), NOV_28);
-  assert.equal(row(fact, day, '5.1'), '<.......................');
-  assert.equal(row(fact, day, '4.1'), '..............X<........');
-  assert.equal(row(fact, day, '3.2'), '...............XXX......');
-});
-
-test('«-» is nobody, «5(1.2)» is both halves, and a queue the table never names has light all day', () => {
-  const day = kyivDayStart(NOV_28);
-  const mykolaiv = read('mykolaiv');
-  assert.equal(row(mykolaiv, day, '1.1'), '.'.repeat(24));
-  assert.equal(row(mykolaiv, day, '2.1'), '......<.................');
-  const chernihiv = read('chernihiv');
-  assert.equal(row(chernihiv, day, '5.1'), row(chernihiv, day, '5.2'));
-  assert.equal(row(chernihiv, day, '5.1'), '........>XXX.......XXX<.');
-});
-
-test('what is not a table of hours over queues is refused, not guessed', () => {
-  const broken = (hours, queues) => () => factOf(parseAnnouncement(page('<p>28 листопада</p>', table(hours, queues))), NOV_28);
-  assert.throws(broken(['08-00 10-00'], ['1(1,2) та 3']), /is not a list of queues/u);
-  assert.throws(broken(['08-00 10-00'], ['7(1)']), /is not a list of queues/u);
-  assert.throws(broken(['10-00 08-00'], ['1(1)']), /ends before it starts/u);
-  assert.throws(broken(['08-00 25-00'], ['1(1)']), /is not a time of day/u);
-  assert.throws(broken(['08-00'], ['1(1)']), /is not a start and an end/u);
-  assert.throws(() => parseAnnouncement(page(table(['08-00 10-00'], ['1(1)']))), /a table with no date above it/u);
-  assert.throws(() => parseAnnouncement('<p>Сторінку не знайдено</p>'), /no announcement/u);
-  // Nothing announced at all (Донецька область that day): a page read, with no day on it.
-  assert.deepEqual(factOf(parseAnnouncement(page()), NOV_28), { data: {} });
-});
-
-test('a date carries no year: it is the one nearest to now', () => {
-  assert.equal(dayOf({ day: 2, month: 1 }, new Date('2026-12-30T10:00:00Z')), kyivDayStart(new Date('2027-01-02T10:00:00Z')));
-  assert.equal(dayOf({ day: 31, month: 12 }, new Date('2027-01-01T10:00:00Z')), kyivDayStart(new Date('2026-12-31T10:00:00Z')));
-  assert.equal(dayOf({ day: 28, month: 11 }, NOV_28), kyivDayStart(NOV_28));
-});
-
-test('the trial region: its page is asked once and comes out as a snapshot the app can show', async (t) => {
-  const region = REGIONS.find((r) => r.id === 'uz-kyiv-region');
-  assert.equal(region.source, 'uz');
-  assert.equal(region.site, pageURL(region.uz.page));
-  assert.ok(region.minIntervalMinutes >= 10, 'not every cycle');
-  assert.equal(hasEmergencySignal(region), true);
-
+/** The service as it answered that day, with `changed` in place of some answers: url → answer, or a function of the saved one. */
+function service(changed = {}) {
+  const saved = new Map();
+  for (const [number, addresses] of Object.entries(REGION.uz.addresses)) {
+    addresses.forEach((address, index) => saved.set(searchURL(REGION.uz.region, address), ANSWERS[number][index]));
+  }
   const asked = [];
-  t.mock.method(globalThis, 'fetch', async (url) => { asked.push(String(url)); return new Response(PAGES['kyiv-region'], { status: 200 }); });
-  const snapshot = await fetchRegion({ ...region, previous: null }, { now: NOV_28 });
+  const get = async (url) => {
+    asked.push(url);
+    const answer = structuredClone(saved.get(url));
+    const change = changed[url] ?? changed['*'];
+    return typeof change === 'function' ? change(answer) : change ?? answer;
+  };
+  return { asked, get };
+}
+const first = (number) => searchURL(REGION.uz.region, REGION.uz.addresses[number][0]);
+const second = (number) => searchURL(REGION.uz.region, REGION.uz.addresses[number][1]);
+const read = (changed, now = DEC_17) => fetchRegion({ ...REGION, previous: null }, { now, pauseMs: 0, retryMs: 0, get: service(changed).get });
+const records = () => NATIONAL_QUEUES.map((number) => queueOf(ANSWERS[number][0], number));
+const withDay = (list, day, slots, only = () => true) => list.map((record) => (
+  only(record) ? { ...record, schedule: { ...record.schedule, [day]: slots } } : record));
+const withoutDay = (list, ...days) => list.map((record) => ({
+  ...record, schedule: Object.fromEntries(Object.entries(record.schedule).filter(([day]) => !days.includes(day)))
+}));
 
-  assert.deepEqual(asked, [pageURL(622296)]);
+test('the region: twelve addresses asked, one after another, and a snapshot the app can show', async () => {
+  assert.equal(REGION.source, 'uz');
+  assert.equal(REGION.site, SITE);
+  assert.ok(REGION.minIntervalMinutes >= 10, 'not every cycle');
+  assert.equal(hasEmergencySignal(REGION), true);
+  assert.deepEqual(Object.keys(REGION.uz.addresses), NATIONAL_QUEUES);
+  for (const addresses of Object.values(REGION.uz.addresses)) {
+    assert.ok(addresses.length >= 1 && addresses.length <= 2);
+    for (const address of addresses) assert.ok(address.length === 3 && address.every((part) => typeof part === 'string' && part));
+  }
+
+  const { asked, get } = service();
+  const snapshot = await fetchRegion({ ...REGION, previous: null }, { now: DEC_17, pauseMs: 0, retryMs: 0, get });
+
+  assert.deepEqual(asked, NATIONAL_QUEUES.map(first));
+  assert.ok(asked[5].startsWith('https://energy.uz.gov.ua/api/outages/search?type=all&region_id=21&city='));
   assert.deepEqual(validate(snapshot), []);
-  assert.equal(Object.keys(snapshot.preset.sch_names).length, 12);
-  assert.equal(snapshot.fact.data[kyivDayStart(NOV_28)]['GPV4.2']['12'], 'first');
+  assert.deepEqual(Object.keys(snapshot.preset.sch_names), NATIONAL_QUEUES.map((number) => `GPV${number}`));
   assert.equal(hasSchedule(snapshot), true);
-  assert.equal(statusFor(region, snapshot), 'live');
+  assert.equal(statusFor(REGION, snapshot), 'live');
+  // «Дата та час останнього оновлення інформації на графіку»: the newest of the queues', 11:58 UTC.
+  assert.equal(snapshot.fact.update, '17.12.2026 13:58');
+  assert.equal(snapshot.fact.emergency, undefined);
+  assert.equal(snapshot.fact.queueEmergency, undefined);
 });
 
-test('«Без ГПВ» under an interval is nobody; beside a queue it is still a word not known', () => {
-  // Київщина, 5 грудня 2026, as the page stood that day.
-  const DEC_5 = new Date('2026-12-05T15:50:00Z');
-  const day = kyivDayStart(DEC_5);
-  const fact = factOf(parseAnnouncement(page('<p>5 грудня</p>', table(
-    ['00-00 06-00', '06-00 08-00', '08-00 11-30', '11-30 12-00', '12-00 15-00', '15-00 18-30', '18-30 20-00', '20-00 22-00', '22-00 24-00'],
-    ['Без ГПВ', '3(1,2)', '5(1,2) 6(1,2)', '1(1,2) 2(1,2)', '1(1,2) 2(1,2) 6(2)', '2(2) 3(1,2) 4(1,2)', '4(2) 5(1,2) 6(1,2)', '5(1,2) 6(1,2)', '1(1,2) 2(1)']
-  ))), DEC_5);
-  assert.equal(row(fact, day, '1.1'), '...........>XXX.......XX');
-  assert.equal(row(fact, day, '3.1'), '......XX.......XXX<.....');
-  assert.equal(row(fact, day, '2.2'), '...........>XXXXXX<.....');
-  assert.throws(() => parseAnnouncement(page('<p>5 грудня</p>', table(['00-00 06-00'], ['Без ГПВ 3(1)']))), /«Без ГПВ 3\(1\)» is not a list of queues/);
+test('Thursday\'s hours of every queue: half-hours kept, «21:00-00:00» to midnight, Tuesday and Wednesday left where they are', async () => {
+  const { data } = (await read()).fact;
+  const day = kyivDayStart(DEC_17);
+
+  // Tomorrow was not there yet at 16:20, and the two days before today still were.
+  assert.deepEqual(Object.keys(data), [String(day)]);
+  assert.deepEqual(Object.keys(queueOf(ANSWERS['3.2'][0], '3.2').schedule).sort(), ['thursday', 'tuesday', 'wednesday']);
+  // «00:00-03:30», «10:30-17:30», «21:00-00:00».
+  assert.equal(row(data, day, '3.2'), 'XXX<......>XXXXXX<...XXX');
+  // The same rows the old page's table gave for the day, as served until that morning.
+  assert.equal(row(data, day, '1.1'), '.......XXXXXXX...>XXX...');
+  assert.equal(row(data, day, '2.1'), '.......XXX<.XX...>XXXX..');
+  assert.equal(row(data, day, '6.2'), 'XXXXXXX.......XXXXXXX...');
+  // And what the old page no longer said: the change of 13:58, «03:30-07:00» where 5.1 had 03:00.
+  assert.equal(row(data, day, '5.1'), '...>XXX.......XXXXXXX...');
+});
+
+test('both addresses of a queue answer the same queue with the same hours', () => {
+  for (const number of NATIONAL_QUEUES) {
+    const [one, other] = ANSWERS[number].map((answer) => queueOf(answer, number));
+    assert.ok(one, number);
+    if (other) assert.deepEqual(other.schedule, one.schedule, number);
+  }
+});
+
+test('tomorrow is there once somebody has hours under its name; a queue without any that day has light', () => {
+  const day = kyivDayStart(DEC_17);
+  const next = kyivDayStart(new Date('2026-12-18T10:00:00Z'));
+  const data = factOf(withDay(records(), 'friday', ['06:00-09:30', '18:00-20:00'], (record) => record.number !== '2.2'), DEC_17);
+
+  assert.deepEqual(Object.keys(data), [String(day), String(next)]);
+  assert.equal(row(data, next, '1.1'), '......XXX<........XX....');
+  assert.equal(row(data, next, '2.2'), '.'.repeat(24));
+  // An empty list is a day with no cuts for that queue, and a day all the same.
+  const quiet = factOf(withDay(withoutDay(records(), 'thursday'), 'thursday', [], (record) => record.number === '1.1'), DEC_17);
+  assert.equal(row(quiet, day, '4.1'), '.'.repeat(24));
+});
+
+test('a day nobody has hours under is not published, and is left out', () => {
+  assert.deepEqual(factOf(withoutDay(records(), 'thursday'), DEC_17), {});
+  // Friday morning, with nothing typed since: Thursday is yesterday's.
+  assert.deepEqual(factOf(records(), new Date('2026-12-18T05:00:00Z')), {});
+});
+
+test('hours still kept from five days back cannot be told from this week\'s: refused', () => {
+  // On Saturday, Tuesday is the name of the day three ahead as well as of the day four back.
+  const saturday = new Date('2026-12-19T10:00:00Z');
+  assert.throws(() => factOf(withDay(records(), 'saturday', ['08:00-10:00']), saturday), /hours kept under tuesday: this week's cannot be told/u);
+  // With Tuesday gone, Wednesday and Thursday are behind and Saturday is today.
+  const kept = withDay(withoutDay(records(), 'tuesday'), 'saturday', ['08:00-10:00']);
+  assert.deepEqual(Object.keys(factOf(kept, saturday)), [String(kyivDayStart(saturday))]);
+  assert.throws(() => factOf(withDay(records(), 'sunday', ['08:00-10:00']), new Date('2026-12-18T10:00:00Z')), /hours kept under sunday/u);
+});
+
+test('the weekday is Kyiv\'s, the night the clocks go back included', () => {
+  assert.equal(weekdayOf(kyivDayStart(DEC_17)), 'thursday');
+  assert.equal(weekdayOf(kyivDayStart(new Date('2026-12-17T22:30:00Z'))), 'friday');
+  assert.equal(weekdayOf(kyivDayStart(new Date('2026-10-25T10:00:00Z'))), 'sunday');
+  const data = factOf([{ number: '1.1', schedule: { saturday: ['01:00-02:00'], sunday: ['03:00-04:30'] } }], new Date('2026-10-24T10:00:00Z'));
+  assert.deepEqual(Object.keys(data).map(Number), [kyivDayStart(new Date('2026-10-24T10:00:00Z')), kyivDayStart(new Date('2026-10-25T10:00:00Z'))]);
+});
+
+test('intervals: every half-hour touched, overlaps, and what is no interval refused', () => {
+  assert.equal(halves(['00:00-03:30']), 'XXXXXXX' + '.'.repeat(41));
+  assert.equal(halves(['07:10-08:00', '07:30-09:00']), '.'.repeat(14) + 'XXXX' + '.'.repeat(30));
+  assert.equal(halves(['23:30-00:00']), '.'.repeat(47) + 'X');
+  assert.equal(halves([' 9:00 - 9:20 ']), '.'.repeat(18) + 'X' + '.'.repeat(29));
+  assert.equal(halves([]), '.'.repeat(48));
+  for (const slot of ['10:00-08:00', '23:00-01:00', '08:00-25:00', '08:60-09:00', '08-00 10-00', '08:00', '', null, 12]) {
+    assert.throws(() => halvesOf([slot]), /is not an interval of the day/u, String(slot));
+  }
+  assert.throws(() => halvesOf('08:00-10:00'), /not a list/u);
+});
+
+test('an answer: the queue asked for, not an oblenergo\'s, and nothing guessed from a shape not seen', () => {
+  const answer = () => structuredClone(ANSWERS['3.2'][0]);
+  assert.equal(queueOf(answer(), '3.2').station, 43);
+  assert.equal(queueOf(answer(), '3.1'), null);
+
+  const rem = answer();
+  rem.queues[0].rem = { id: 5, message: 'Графік оприлюднює обленерго', url: 'https://example.org' };
+  assert.equal(queueOf(rem, '3.2'), null);
+
+  // No state of the queue, no hours on the page.
+  const stateless = answer();
+  stateless.queue_status = null;
+  assert.deepEqual(queueOf(stateless, '3.2').schedule, {});
+  const empty = answer();
+  empty.queues[0].schedule = [];
+  assert.deepEqual(queueOf(empty, '3.2').schedule, {});
+
+  const odd = answer();
+  odd.queue_status = 'queue_cancelled';
+  assert.throws(() => queueOf(odd, '3.2'), /a queue's state not seen before: «queue_cancelled»/u);
+  const dated = answer();
+  dated.queues[0].schedule = { '2026-12-17': ['08:00-10:00'] };
+  assert.throws(() => queueOf(dated, '3.2'), /a day named «2026-12-17»/u);
+  const listed = answer();
+  listed.queues[0].schedule = ['08:00-10:00'];
+  assert.throws(() => queueOf(listed, '3.2'), /not kept by day/u);
+  assert.throws(() => queueOf({ message: 'Server Error' }, '3.2'), /no list of queues/u);
+  assert.throws(() => queueOf(null, '3.2'), /no list of queues/u);
+});
+
+test('an address moved to another queue: the second one kept is asked; with neither, the region is refused', async () => {
+  const moved = (answer) => { answer.queues[0].number = '5.1'; return answer; };
+  const { asked, get } = service({ [first('3.2')]: moved });
+  const snapshot = await fetchRegion({ ...REGION, previous: null }, { now: DEC_17, pauseMs: 0, retryMs: 0, get });
+  assert.equal(asked.length, 13);
+  assert.deepEqual(asked.slice(5, 7), [first('3.2'), second('3.2')]);
+  assert.equal(row(snapshot.fact.data, kyivDayStart(DEC_17), '3.2'), 'XXX<......>XXXXXX<...XXX');
+
+  await assert.rejects(read({ [first('3.2')]: moved, [second('3.2')]: (answer) => ({ ...answer, queues: [] }) }),
+    /none of the addresses kept for queue 3\.2 answers it any more/u);
+  // The only address of 2.2.
+  await assert.rejects(read({ [first('2.2')]: moved }), /queue 2\.2/u);
+});
+
+test('«error code: 525» for a while is asked again; a refusal is not, and a service that stays down fails the region', async () => {
+  const options = { now: DEC_17, pauseMs: 0, retryMs: 0 };
+  const { asked, get } = service();
+  let failures = 0;
+  const flaky = async (url, how) => {
+    assert.deepEqual(how, { retries: 0, timeoutMs: 10_000 }, 'the pauses are the reader\'s own');
+    if (url === first('1.2') && failures < 3) { failures++; asked.push(url); throw Object.assign(new Error('HTTP 525'), { retry: true }); }
+    return get(url);
+  };
+  const snapshot = await fetchRegion({ ...REGION, previous: null }, { ...options, get: flaky });
+  assert.equal(asked.length, 15);
+  assert.equal(row(snapshot.fact.data, kyivDayStart(DEC_17), '1.2'), '.......XXXXXXX...>XXX...');
+
+  let down = 0;
+  await assert.rejects(fetchRegion({ ...REGION, previous: null }, { ...options, get: async () => { down++; throw new Error('HTTP 525'); } }), /HTTP 525/u);
+  assert.equal(down, TRIES);
+  let refused = 0;
+  const refusal = async () => { refused++; throw Object.assign(new Error('HTTP 403'), { retry: false }); };
+  await assert.rejects(fetchRegion({ ...REGION, previous: null }, { ...options, get: refusal }), /HTTP 403/u);
+  assert.equal(refused, 1);
+  // No time left to wait in: the failure is the answer.
+  let late = 0;
+  await assert.rejects(fetchRegion({ ...REGION, previous: null }, { ...options, retryMs: 120_000, get: async () => { late++; throw new Error('HTTP 525'); } }), /HTTP 525/u);
+  assert.equal(late, 1);
+
+  await assert.rejects(fetchRegion({ ...REGION, uz: {} }, { now: DEC_17 }), /no addresses/u);
+});
+
+test('queues of two departments are two tables: refused', async () => {
+  await assert.rejects(read({ [first('6.2')]: (answer) => { answer.queues[0].outage_station_id = 44; return answer; } }),
+    /queues of 2 departments \(43, 44\) in one region/u);
+});
+
+test('«екстрене відключення» for one queue is that queue\'s alone; for all of them, or by the oblast\'s order, the region\'s', async () => {
+  const day = kyivDayStart(DEC_17);
+  const stopped = (answer) => ({ ...answer, status: 'queue_emergency', queue_status: 'queue_emergency' });
+
+  const one = (await read({ [first('4.1')]: stopped })).fact;
+  assert.deepEqual(one.queueEmergency, { queues: ['GPV4.1'], days: [day], note: 'за повідомленням Укрзалізниці, графік черги не діє через екстрене відключення' });
+  assert.equal(one.emergency, undefined);
+  assert.equal(row(one.data, day, '4.1'), 'XXXXXXX...>XXX.......XXX', 'its hours stay drawn, as on the page');
+
+  const all = (await read({ '*': stopped })).fact;
+  assert.deepEqual(all.emergency, [day]);
+  assert.equal(all.queueEmergency, undefined);
+
+  const order = (await read({ '*': (answer) => ({ ...answer, status: 'region_emergency' }) })).fact;
+  assert.deepEqual(order.emergency, [day]);
+  assert.equal(order.emergencyNote, 'за повідомленням Укрзалізниці, в області введено екстрені відключення; графіки не діють');
+  assert.equal(Object.keys(order.data).length, 1);
+
+  // The order with no queues in the answers: the warning alone, and no hours made up.
+  const bare = await read({ '*': { status: 'region_emergency', queues: [] } });
+  assert.deepEqual(bare.fact.emergency, [day]);
+  assert.deepEqual(bare.fact.data, []);
+  assert.deepEqual(validate(bare), []);
 });
