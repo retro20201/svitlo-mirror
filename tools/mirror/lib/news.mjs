@@ -611,14 +611,26 @@ export function render(event, now = new Date()) {
   const window = windowMask(event.calledOff ? calledOffStart(event.day, now) : windowStart(event.day, now));
   const mask = bits(event.mask) & window;
   const off = popcount(mask);
-  const before = event.base == null ? null : popcount(bits(event.base) & window);
+  const was = event.base == null ? null : bits(event.base) & window;
+  const before = was === null ? null : popcount(was);
   const subtitle = `${event.regionTitle} · ${event.queueName}`;
+  // A change of hours says so, and says what the hours were: «Оперативні зміни в графіку» over a list of hours read as one
+  // more copy of the schedule, and a person who had planned the day by the old hours could not tell which of them moved
+  // (17 грудня 2026). Only where the hours before are known and differ in what is still ahead.
+  const moved = was !== null && was !== 0n && off > 0 && was !== mask;
+  const added = was === 0n && off > 0;
 
   if (when === 'today') {
     const title = event.kind === 'published' ? 'Зʼявився графік на сьогодні' : 'Оперативні зміни в графіку';
     // Under an emergency order a table that cleared is no good news: on 21 листопада 2026 ДТЕК emptied Дніпро's for the day
     // of «екстрені відключення», and twelve queues sitting in the dark were told «вимкнень не заплановано» — twice.
     if (!off) return { title, subtitle, body: event.emergency ? `За графіком далі сьогодні вимкнень немає, ${ORDER_ON}` : 'Далі сьогодні вимкнень не заплановано.' };
+    if (event.kind !== 'published' && moved) {
+      return { title: 'Час вимкнення змінився', subtitle, body: `Сьогодні було: ${intervals(was)}. Тепер: ${intervals(mask)} (${off === before ? 'тривалість та сама' : delta(off, before)}).` };
+    }
+    if (event.kind !== 'published' && added) {
+      return { title: 'Сьогодні додали вимкнення', subtitle, body: `Далі сьогодні без світла ${intervals(mask)}. За попереднім графіком вимкнень уже не було.` };
+    }
     const note = event.kind === 'published' ? `разом ${duration(off)}` : before === null ? null : delta(off, before);
     return { title, subtitle, body: `Далі сьогодні без світла ${intervals(mask)}${note ? ` (${note})` : ''}.` };
   }
@@ -636,6 +648,12 @@ export function render(event, now = new Date()) {
   }
   if (!off) return { title: 'Вимкнення на завтра скасовано', subtitle, body: `${capital(date)}: за оновленим графіком вимкнень не заплановано.` };
   const total = `разом ${duration(off)}${before === null ? '' : `, ${delta(off, before)}`}`;
+  if (moved) {
+    return { title: 'Час вимкнення на завтра змінився', subtitle, body: `${capital(date)}. Було: ${intervals(was)}. Тепер: ${intervals(mask)} (${off === before ? `разом ${duration(off)}` : total}).` };
+  }
+  if (added) {
+    return { title: 'На завтра додали вимкнення', subtitle, body: `${capital(date)}: без світла ${intervals(mask)} (разом ${duration(off)}). За попереднім графіком вимкнень не було.` };
+  }
   return { title: 'Графік на завтра змінено', subtitle, body: `${capital(date)}, тепер: без світла ${intervals(mask)} (${total}).` };
 }
 
