@@ -72,18 +72,21 @@ export const REGIONS = [
   // asked for these schedules). Its service has no table of the queues, so one address is kept for each, with a second to
   // fall back on where one was found: asked every ten minutes, not every cycle, twelve requests a time. Found on 17 December
   // 2026 by asking 190 addresses over the oblast's ninety towns; every address of a queue had the same hours.
+  // The railway moves streets between queues (18 December 2026: Фастів's, between 2.1, 3.2 and 4.2 — the lists below are
+  // as its service answered that afternoon). The reader takes an answer for the queue it names, so a move costs a few
+  // more requests and a line in the journal, not the region.
   { id: 'uz-kyiv-region', title: 'Київщина (Укрзалізниця)', subtitle: 'споживачі Укрзалізниці', operator: 'АТ «Укрзалізниця»', source: 'uz',
     site: 'https://energy.uz.gov.ua/outages',
     status: 'seasonal', minIntervalMinutes: 10,
     uz: { region: 21, addresses: {
       '1.1': [['Буча', 'пров.Олекси Тихого', '4'], ['м. Ірпінь', 'Авіаконструктора Антонова', '3 А']],
       '1.2': [['с. Ходосівка', 'Дубова Алея', '8'], ['с. Підгірці', 'Вокзальна', '14']],
-      '2.1': [['м. Бровари', 'Гельсінської групи', '27'], ['м. Фастів', 'А. Шептицького', '1']],
+      '2.1': [['м. Бровари', 'Гельсінської групи', '27']],
       '2.2': [['с. Миронівка', 'Елеваторна', '1']],
       '3.1': [['с. Кожанка', 'Поштова', '1'], ['с. Вільна Тарасівка', 'Спортивна', '14']],
-      '3.2': [['м. Фастів', 'Залізнична', '3'], ['м. Фастів', 'Галафєєва', '1']],
+      '3.2': [['м. Фастів', 'вул. 8\u00a0\u00a0Березня', '10'], ['м. Фастів', 'А. Шептицького', '1']],
       '4.1': [['м. Бориспіль', 'Завокзальна', '49'], ['м. Яготин', 'Вокзальна', '11']],
-      '4.2': [['м. Боярка', 'Київська', '31А'], ['м. Фастів', 'вул. 8\u00a0\u00a0Березня', '10']],
+      '4.2': [['м. Боярка', 'Київська', '31А'], ['м. Фастів', 'Галафєєва', '1']],
       '5.1': [['с. Вишневе', 'Балукова', '24'], ['с. Крюківщина', 'Залізнична', '27']],
       '5.2': [['м. Боярка', 'Вокзальна', '2'], ['м. Кагарлик', 'Залізничників', '10']],
       '6.1': [['смт Ворзель', 'Білостоцьких', '21А'], ['м. Буча', 'Володимира Великого', '14']],
