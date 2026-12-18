@@ -217,6 +217,38 @@ test('overlapping entries resolve the way the operator\'s page resolves them', (
   assert.equal(day['GPV1.1']['1'], 'no');        // 00:00 now PROBABLY_OFF, 00:30 OFF — no promise of light
 });
 
+test('«Відключення можливе» fills only the half-hours nobody else names, whichever comes first', () => {
+  // As the day of 18.12.2026 came on the evening of the 17th: every `OFF`, then `PROBABLY_OFF`, then 32 half-hours of
+  // `POSSIBLE_OUTAGE` for each підчерга, over the ones already named as well as beside them.
+  const written = { created_at: '2026-12-17T20:02:11.000000Z', updated_at: '2026-12-17T20:02:11.000000Z' };
+  const entry = (id, slot, type) => ({ id, outage_schedule_id: 231, time_series_id: slot, outage_queue_id: 14, ...written, type });
+  const dec18 = {
+    id: 231, from: '2026-12-17T22:00:00.000000Z', to: '2026-12-18T21:59:00.000000Z',
+    series: [
+      entry(1, 1, 'OFF'), entry(2, 2, 'OFF'),               // 00:00–01:00 off
+      entry(3, 3, 'PROBABLY_OFF'),                           // 01:00 power possible
+      entry(4, 1, 'POSSIBLE_OUTAGE'), entry(5, 2, 'POSSIBLE_OUTAGE'), entry(6, 3, 'POSSIBLE_OUTAGE'),
+      entry(7, 4, 'POSSIBLE_OUTAGE'), entry(8, 5, 'POSSIBLE_OUTAGE'), entry(9, 6, 'POSSIBLE_OUTAGE'),
+      // Not seen that evening, but the page's rule decides them: what comes after it takes its place, …
+      entry(10, 6, 'OFF'),
+      // … and it does not take the place of a half-hour named `ENABLE` either.
+      entry(11, 9, 'ENABLE'), entry(12, 9, 'POSSIBLE_OUTAGE'), entry(13, 10, 'POSSIBLE_OUTAGE'),
+      entry(14, 11, 'SURE_OFF'), entry(15, 11, 'POSSIBLE_OUTAGE')
+    ]
+  };
+  const { fact } = parse([dec18], '2026-12-17T20:30:00Z');
+  const hours = fact[1797544800]['GPV1.1'];
+
+  assert.equal(hours['1'], 'no');        // 00:00 OFF, 00:30 OFF: not softened by what lies under them
+  assert.equal(hours['2'], 'maybe');     // 01:00 PROBABLY_OFF, 01:30 POSSIBLE_OUTAGE alone
+  assert.equal(hours['3'], 'no');        // 02:00 POSSIBLE_OUTAGE alone, 02:30 OFF after it — no promise of light
+  assert.equal(hours['4'], 'yes');       // nobody names 03:00–04:00
+  assert.equal(hours['5'], 'msecond');   // 04:00 named ENABLE and kept, 04:30 possible
+  assert.equal(hours['6'], 'first');     // 05:00 SURE_OFF, 05:30 light
+  // The others have light all day: nothing was named for them.
+  assert.equal(Object.values(fact[1797544800]['GPV6.2']).every((state) => state === 'yes'), true);
+});
+
 test('schedules that share a date are read as one, in payload order', () => {
   // The page concatenates the series of every schedule filed under the same date.
   const morning = schedule(1, '2026-01-28T22:00:00.000000Z', { '1.1': 'XX' + '.'.repeat(46) });

@@ -31,10 +31,16 @@ const BASE = 'https://off.energy.mk.ua';
  * `SURE_OFF` «Актуальне відключення» (red), `PROBABLY_OFF` «Електропостачання можливе» (yellow),
  * `ENABLE` «Є світло» (green). Both reds are an outage the operator has put in writing — in the
  * archived January 2026 days `OFF` is the bulk of every outage block, so reading it as "maybe" (as
- * this adapter once did) turned published blackouts into shrugs. A code outside these four has no
- * colour on their own page; there is nothing to mirror, so it fails the run instead of being guessed.
+ * this adapter once did) turned published blackouts into shrugs.
+ *
+ * Since the evening of 17 December 2026 a fifth, `POSSIBLE_OUTAGE` «Відключення можливе»: the day of the 18th came with
+ * 32 half-hours of it for every підчерга, laid under the rest (see the overlap rule in `parseSchedule`). It is the
+ * operator's «може бути вимкнено», as `PROBABLY_OFF` is its «може бути ввімкнено»: both are the app's «можливе вимкнення».
+ *
+ * A code outside these five has no colour on their own page; there is nothing to mirror, so it fails the run instead of
+ * being guessed.
  */
-const SLOT_STATE = { ENABLE: 'on', OFF: 'off', SURE_OFF: 'off', PROBABLY_OFF: 'possible' };
+const SLOT_STATE = { ENABLE: 'on', OFF: 'off', SURE_OFF: 'off', PROBABLY_OFF: 'possible', POSSIBLE_OUTAGE: 'possible' };
 
 /**
  * How old a day's newest row must be before that day is trusted to be whole. Every edit deletes
@@ -201,7 +207,7 @@ export function parseSchedule({ timeSeries, queues, active, now = new Date() }) 
 
   const fact = {};
   for (const [day, series] of seriesByDay) {
-    // operator type per queue code, 48 slots each; a slot nobody mentions is `ENABLE`, as on the page
+    // operator type per queue code, 48 slots each; a slot nobody mentions (`null`) is `ENABLE`, as on the page
     const grid = {};
     let newest = -Infinity;
     for (const entry of series) {
@@ -219,9 +225,12 @@ export function parseSchedule({ timeSeries, queues, active, now = new Date() }) 
 
       // The page's own overlap rule (`initTable`): later entries overwrite earlier ones, except that
       // nothing overwrites `SURE_OFF`. Overlaps are real — 15.01.2026 lists 4.1's 17:30 and 18:00
-      // slots twice, `OFF` then `SURE_OFF`.
-      const types = (grid[code] ??= Array(48).fill('ENABLE'));
-      if (types[slot] !== 'SURE_OFF') types[slot] = entry.type;
+      // slots twice, `OFF` then `SURE_OFF`. And since 17.12.2026 `POSSIBLE_OUTAGE` overwrites nothing:
+      // it fills only a half-hour no entry has named yet, and gives way to any that comes after —
+      // `schedules[key] !== 'SURE_OFF' && item.type !== 'POSSIBLE_OUTAGE'`. The day of the 18th has it
+      // under 166 `OFF` and 88 `PROBABLY_OFF` half-hours, and alone in 130.
+      const types = (grid[code] ??= Array(48).fill(null));
+      if (types[slot] === null || (types[slot] !== 'SURE_OFF' && entry.type !== 'POSSIBLE_OUTAGE')) types[slot] = entry.type;
     }
 
     // Dropped only after it was checked: a malformed row is a changed API whichever day it sits in.
@@ -239,7 +248,7 @@ export function parseSchedule({ timeSeries, queues, active, now = new Date() }) 
     // this date, and on 02.01.2026 it named only 3.2 and 5.1 — the other ten were simply not off.
     fact[day] = {};
     for (const code of Object.keys(queueNames(NATIONAL_QUEUES))) {
-      const halves = (grid[code] ?? Array(48).fill('ENABLE')).map((type) => SLOT_STATE[type]);
+      const halves = (grid[code] ?? Array(48).fill(null)).map((type) => SLOT_STATE[type ?? 'ENABLE']);
       if (day === today && live.has(code)) halves[nowSlot] = 'off';
       const hours = {};
       for (let hour = 1; hour <= 24; hour++) {
