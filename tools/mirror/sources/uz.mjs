@@ -207,30 +207,51 @@ async function ask(get, url, { deadline, retryMs }) {
 const NOTE_REGION = 'за повідомленням Укрзалізниці, в області введено екстрені відключення; графіки не діють';
 const NOTE_QUEUE = 'за повідомленням Укрзалізниці, графік черги не діє через екстрене відключення';
 
-export async function fetchRegion(region, { now = new Date(), get = getJSON, pauseMs = 300, retryMs = RETRY_PAUSE_MS } = {}) {
+export async function fetchRegion(region, { now = new Date(), get = getJSON, pauseMs = 300, retryMs = RETRY_PAUSE_MS, log = (line) => console.warn(`[uz] ${line}`) } = {}) {
   const { region: id, addresses } = region.uz ?? {};
   if (!id || !addresses) throw new Error(`uz adapter has no addresses for "${region.id}"`);
   const numbers = NATIONAL_QUEUES.filter((number) => addresses[number]?.length);
   if (!numbers.length) throw new Error(`uz adapter has no addresses for "${region.id}"`);
 
   const started = Date.now();
-  const records = [];
+  // An answer is of the queue its address is in today, whichever queue the address is kept for. On 18 December 2026 the
+  // railway moved Фастів's streets between 2.1, 3.2 and 4.2: both addresses kept for 3.2 answered 4.2, while the spare ones
+  // of 2.1 and 4.2 answered 3.2 — and the region stood still for hours over a queue two kept addresses could answer. So
+  // every answer is taken for the queue it names, and a queue nobody of its own answers is looked for at the addresses
+  // not asked yet, before the region is refused.
+  const found = new Map();
+  const done = new Set();
   let regionEmergency = false;
   let asked = 0;
-  for (const number of numbers) {
-    let record = null;
-    for (const address of addresses[number]) {
-      if (Date.now() - started > BUDGET_MS) throw new Error(`uz: ${asked} answers took over ${BUDGET_MS / 1000} s`);
-      if (asked++ && pauseMs) await new Promise((resolve) => setTimeout(resolve, pauseMs));
-      const answer = await ask(get, searchURL(id, address), { deadline: started + BUDGET_MS, retryMs });
-      if (answer?.status === 'region_emergency') regionEmergency = true;
-      record = queueOf(answer, number);
-      if (record) break;
+  const askAt = async (address, keptFor) => {
+    done.add(address);
+    if (Date.now() - started > BUDGET_MS) throw new Error(`uz: ${asked} answers took over ${BUDGET_MS / 1000} s`);
+    if (asked++ && pauseMs) await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    const answer = await ask(get, searchURL(id, address), { deadline: started + BUDGET_MS, retryMs });
+    if (answer?.status === 'region_emergency') regionEmergency = true;
+    for (const number of numbers) {
+      const record = queueOf(answer, number);
+      if (!record) continue;
+      if (number !== keptFor) log(`${region.id}: «${address.join(', ')}» is kept for queue ${keptFor} and answers ${number}`);
+      if (!found.has(number)) found.set(number, record);
     }
-    // Under the oblast's order the page shows the order alone; whether the answer still carries queues is not known.
-    if (!record && !regionEmergency) throw new Error(`uz: none of the addresses kept for queue ${number} answers it any more`);
-    if (record) records.push(record);
+  };
+  for (const number of numbers) {
+    for (const address of addresses[number]) {
+      if (found.has(number)) break;
+      await askAt(address, number);
+    }
   }
+  for (const number of numbers) {
+    for (const address of addresses[number]) {
+      if (numbers.every((wanted) => found.has(wanted))) break;
+      if (!done.has(address)) await askAt(address, number);
+    }
+  }
+  // Under the oblast's order the page shows the order alone; whether the answer still carries queues is not known.
+  const lost = numbers.find((number) => !found.has(number));
+  if (lost && !regionEmergency) throw new Error(`uz: none of the addresses kept answers queue ${lost} any more`);
+  const records = numbers.map((number) => found.get(number)).filter(Boolean);
 
   const stations = [...new Set(records.map((record) => record.station))];
   if (stations.length > 1) throw new Error(`uz: queues of ${stations.length} departments (${stations.join(', ')}) in one region`);

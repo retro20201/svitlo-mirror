@@ -15,7 +15,10 @@ const MARK = { yes: '.', no: 'X', first: '<', second: '>' };
 const row = (data, day, queue) => Array.from({ length: 24 }, (_, hour) => MARK[data[day][`GPV${queue}`][hour + 1]]).join('');
 const halves = (slots) => halvesOf(slots).map((half) => (half === 'off' ? 'X' : '.')).join('');
 
-/** The service as it answered that day, with `changed` in place of some answers: url → answer, or a function of the saved one. */
+/**
+ * The service as it answered that day, with `changed` in place of some answers: url → answer, or a function of the saved one.
+ * The answers are kept by queue and place, not by address: an address the region keeps for a queue is given that queue's.
+ */
 function service(changed = {}) {
   const saved = new Map();
   for (const [number, addresses] of Object.entries(REGION.uz.addresses)) {
@@ -32,7 +35,8 @@ function service(changed = {}) {
 }
 const first = (number) => searchURL(REGION.uz.region, REGION.uz.addresses[number][0]);
 const second = (number) => searchURL(REGION.uz.region, REGION.uz.addresses[number][1]);
-const read = (changed, now = DEC_17, previous = null) => fetchRegion({ ...REGION, previous }, { now, pauseMs: 0, retryMs: 0, get: service(changed).get });
+const QUIET = { pauseMs: 0, retryMs: 0, log: () => {} };
+const read = (changed, now = DEC_17, previous = null) => fetchRegion({ ...REGION, previous }, { now, ...QUIET, get: service(changed).get });
 const records = () => NATIONAL_QUEUES.map((number) => queueOf(ANSWERS[number][0], number));
 const withDay = (list, day, slots, only = () => true) => list.map((record) => (
   only(record) ? { ...record, schedule: { ...record.schedule, [day]: slots }, kept: { ...record.kept, [day]: slots } } : record));
@@ -235,13 +239,18 @@ test('an answer: the queue asked for, not an oblenergo\'s, and nothing guessed f
 test('an address moved to another queue: the second one kept is asked; with neither, the region is refused', async () => {
   const moved = (answer) => { answer.queues[0].number = '5.1'; return answer; };
   const { asked, get } = service({ [first('3.2')]: moved });
-  const snapshot = await fetchRegion({ ...REGION, previous: null }, { now: DEC_17, pauseMs: 0, retryMs: 0, get });
-  assert.equal(asked.length, 13);
+  const said = [];
+  const snapshot = await fetchRegion({ ...REGION, previous: null }, { now: DEC_17, ...QUIET, log: (line) => said.push(line), get });
+  // Its answer is queue 5.1's now, and is taken for it: 5.1's own address is not asked.
+  assert.equal(asked.length, 12);
   assert.deepEqual(asked.slice(5, 7), [first('3.2'), second('3.2')]);
+  assert.equal(asked.includes(first('5.1')), false);
   assert.equal(row(snapshot.fact.data, kyivDayStart(DEC_17), '3.2'), 'XXX<......>XXXXXX<...XXX');
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^uz-kyiv-region: «м\. Фастів, .+» is kept for queue 3\.2 and answers 5\.1$/u);
 
   await assert.rejects(read({ [first('3.2')]: moved, [second('3.2')]: (answer) => ({ ...answer, queues: [] }) }),
-    /none of the addresses kept for queue 3\.2 answers it any more/u);
+    /none of the addresses kept answers queue 3\.2 any more/u);
   // An address taken off the queues altogether (Київ, вул. Академіка Заболотного, 37, on the evening of 17 December 2026):
   // the second one answers for the queue, and the day is read whole.
   const gone = () => ({ status: 'none', message: 'no_outages' });
@@ -251,10 +260,31 @@ test('an address moved to another queue: the second one kept is asked; with neit
   assert.deepEqual(off.asked.slice(1, 3), [first('1.2'), second('1.2')]);
   assert.equal(Object.keys(kept.fact.data[kyivDayStart(DEC_17)]).length, 12);
   await assert.rejects(read({ [first('1.2')]: gone, [second('1.2')]: gone }),
-    /none of the addresses kept for queue 1\.2 answers it any more/u);
+    /none of the addresses kept answers queue 1\.2 any more/u);
 
   // The only address of 2.2.
   await assert.rejects(read({ [first('2.2')]: moved }), /queue 2\.2/u);
+});
+
+test('streets moved between queues, as Фастів\'s on 18 December 2026: the queue is found at another queue\'s spare address', async () => {
+  // Both addresses kept for 3.2 answer 4.2; the spare one of 4.2 answers 3.2.
+  const as = (number, from) => () => { const answer = structuredClone(ANSWERS[from][0]); answer.queues[0].number = number; return answer; };
+  const { asked, get } = service({ [first('3.2')]: as('4.2', '4.2'), [second('3.2')]: as('4.2', '4.2'), [second('4.2')]: as('3.2', '3.2') });
+  const said = [];
+  const snapshot = await fetchRegion({ ...REGION, previous: null }, { now: DEC_17, ...QUIET, log: (line) => said.push(line), get });
+  const day = kyivDayStart(DEC_17);
+
+  assert.equal(Object.keys(snapshot.fact.data[day]).length, 12);
+  assert.equal(row(snapshot.fact.data, day, '3.2'), 'XXX<......>XXXXXX<...XXX');
+  assert.equal(row(snapshot.fact.data, day, '4.2'), row((await read()).fact.data, day, '4.2'));
+  // 4.2 was learnt on the way, so its own addresses are passed at first; then every address not asked yet is, in turn,
+  // until 3.2 answers — and no further.
+  assert.deepEqual(asked.slice(0, 12), [...NATIONAL_QUEUES.slice(0, 6).map(first), second('3.2'), ...['4.1', '5.1', '5.2', '6.1', '6.2'].map(first)]);
+  assert.equal(asked.at(-1), second('4.2'));
+  assert.ok(asked.length > 12 && asked.length <= 23);
+  assert.equal(new Set(asked).size, asked.length, 'no address asked twice');
+  assert.deepEqual(said.map((line) => line.replace(/^.+ is kept/u, 'kept')), [
+    'kept for queue 3.2 and answers 4.2', 'kept for queue 3.2 and answers 4.2', 'kept for queue 4.2 and answers 3.2']);
 });
 
 test('«error code: 525» for a while is asked again; a refusal is not, and a service that stays down fails the region', async () => {
