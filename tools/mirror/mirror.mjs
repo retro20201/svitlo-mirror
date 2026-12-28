@@ -30,6 +30,7 @@ import { publishCrowd } from './lib/crowd-fetch.mjs';
 import { publishNews } from './lib/operator-posts.mjs';
 import { publishNational } from './lib/national-news.mjs';
 import { publishVinnytsiaNews } from './lib/voe-news.mjs';
+import { publishVolynNews, isDue as volynNoticeDue } from './lib/volyn-notice.mjs';
 import { publishWeather } from './lib/weather.mjs';
 import { publishArchive } from './lib/archive.mjs';
 import { validate, hasSchedule, statusFor, kyivDayStart } from './lib/canonical.mjs';
@@ -291,6 +292,23 @@ async function main() {
       }
     } catch (error) {
       console.warn(`[news] vinnytsia skipped: ${error.message}`);
+    }
+  }
+
+  // Волинь's picture is drawn for the whole oblast; what narrows it — «лише у Камінь-Каширському та Ковельському районах» — the
+  // operator writes in red over the schedule on its own page, and that line is its «Новини оператора» (lib/volyn-notice.mjs).
+  // Under the same switch; the page is asked on a slow turn about once in fifteen minutes, and the served feed is put back on
+  // the turns between.
+  if (!only && process.env.SVITLO_OPERATOR_NEWS === '1') {
+    try {
+      const ask = process.env.MIRROR_SLOW_LANE !== '1' || (process.env.MIRROR_SLOW_TURN === '1' && volynNoticeDue());
+      const notice = await publishVolynNews({ outDir: OUT_DIR, ask });
+      if (notice.changed) {
+        console.log('[news] volyn: feed changed');
+        changed++;
+      }
+    } catch (error) {
+      console.warn(`[news] volyn skipped: ${error.message}`);
     }
   }
 
