@@ -113,6 +113,33 @@ const WHOLE_HOUR_ONLY = new Set(['mykolaiv', 'chernihiv']);
 
 const windowMask = (start) => ALL ^ ((1n << BigInt(start)) - 1n);
 
+/** The half-hour under way, as a slot of today. */
+function slotNow(now) {
+  const { hour, minute } = kyivClock(now);
+  return 2 * hour + (minute >= 30 ? 1 : 0);
+}
+
+const darkAt = (mask, slot) => ((mask >> BigInt(slot)) & 1n) === 1n;
+
+/**
+ * Where today's list begins when the change has put an outage into what is left of the hour under way, and whether that outage
+ * is on already; null otherwise. Whether a change is news is still decided from the next full hour (`windowStart`) — this is
+ * only how one that is news gets told. On 29 грудня 2026 ДТЕК gave Одеса's 6.2 an outage of 16:00–17:30 at 16:00, the minute
+ * it began: the alert said «Далі сьогодні без світла 17:00–17:30», and to a home dark since 16:00 that read as an outage off
+ * the schedule now and one more at 17:00. The list begins at the half-hour under way, and at the hour's start where the
+ * outage has run from it. Not for `WHOLE_HOUR_ONLY`: there that half-hour's dark is the reader's, not the operator's.
+ */
+function underWay(event, now) {
+  if (WHOLE_HOUR_ONLY.has(event.region)) return null;
+  const slot = slotNow(now);
+  const rest = windowMask(slot) & ~windowMask(windowStart(event.day, now));
+  const mask = bits(event.mask);
+  const base = event.base == null ? 0n : bits(event.base);
+  if ((mask & ~base & rest) === 0n) return null;
+  const on = darkAt(mask, slot);
+  return { on, from: on && slot % 2 === 1 && darkAt(mask, slot - 1) ? slot - 1 : slot };
+}
+
 /** The slots of `day` that begin within `ms` from now: where a new outage is near. */
 function nearMask(day, now, ms) {
   const count = Math.ceil((now.getTime() + ms - day * 1000) / 1_800_000);
@@ -608,7 +635,9 @@ export function render(event, now = new Date()) {
 
   // An outage called off in the half-hour before the next hour is counted from that half-hour: the list reads the same — the
   // slot is light now — and «на 30 хв менше» says what went.
-  const window = windowMask(event.calledOff ? calledOffStart(event.day, now) : windowStart(event.day, now));
+  // An outage put into the hour under way is counted from where it is (`underWay`).
+  const sooner = when === 'today' ? underWay(event, now) : null;
+  const window = windowMask(sooner ? sooner.from : event.calledOff ? calledOffStart(event.day, now) : windowStart(event.day, now));
   const mask = bits(event.mask) & window;
   const off = popcount(mask);
   const was = event.base == null ? null : bits(event.base) & window;
@@ -625,14 +654,16 @@ export function render(event, now = new Date()) {
     // Under an emergency order a table that cleared is no good news: on 21 листопада 2026 ДТЕК emptied Дніпро's for the day
     // of «екстрені відключення», and twelve queues sitting in the dark were told «вимкнень не заплановано» — twice.
     if (!off) return { title, subtitle, body: event.emergency ? `За графіком далі сьогодні вимкнень немає, ${ORDER_ON}` : 'Далі сьогодні вимкнень не заплановано.' };
+    // «Далі» is not the word for an outage that is on: it is said to be on, and its hours begin where it did.
+    const lead = sooner?.on ? 'Вимкнення вже триває: без світла' : 'Далі сьогодні без світла';
     if (event.kind !== 'published' && moved) {
-      return { title: 'Час вимкнення змінився', subtitle, body: `Сьогодні було: ${intervals(was)}. Тепер: ${intervals(mask)} (${off === before ? 'тривалість та сама' : delta(off, before)}).` };
+      return { title: 'Час вимкнення змінився', subtitle, body: `Сьогодні було: ${intervals(was)}. Тепер: ${intervals(mask)}${sooner?.on ? ', вимкнення вже триває' : ''} (${off === before ? 'тривалість та сама' : delta(off, before)}).` };
     }
     if (event.kind !== 'published' && added) {
-      return { title: 'Сьогодні додали вимкнення', subtitle, body: `Далі сьогодні без світла ${intervals(mask)}. За попереднім графіком вимкнень уже не було.` };
+      return { title: 'Сьогодні додали вимкнення', subtitle, body: `${lead} ${intervals(mask)}. За попереднім графіком вимкнень уже не було.` };
     }
     const note = event.kind === 'published' ? `разом ${duration(off)}` : before === null ? null : delta(off, before);
-    return { title, subtitle, body: `Далі сьогодні без світла ${intervals(mask)}${note ? ` (${note})` : ''}.` };
+    return { title, subtitle, body: `${lead} ${intervals(mask)}${note ? ` (${note})` : ''}.` };
   }
 
   // «Скасовано» only where there were outages to cancel; a clear queue with nothing before it is

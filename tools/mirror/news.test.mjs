@@ -1185,3 +1185,42 @@ test('a change of hours says that the time moved and what it was; an outage wher
     body: 'Сьогодні було: 17:00–20:00. Тепер: 18:00–21:00 (тривалість та сама).'
   }]);
 });
+
+test('an outage put into the hour under way is told as one that is on, with the hour it began', () => {
+  // Одеса 6.2, 29 грудня 2026: at 16:00 ДТЕК gave the queue 16:00–17:30, the minute it began. The alert said «Далі сьогодні
+  // без світла 17:00–17:30» to a home dark since 16:00.
+  const ODESA = regionById('odesa');
+  const texts = (t, before, after, meta = ODESA) => {
+    const region = reader(meta);
+    const file = (ranges) => served(meta, { [TODAY]: day({ 'GPV6.2': dark(...ranges) }) });
+    region.read(t - 2 * MIN, file(before));
+    region.read(t, file(after));
+    return region.read(t + 2 * MIN, file(after)).sent.map((event) => [event.text.title, event.text.body]);
+  };
+  const early = at('2026-10-08 16:06');
+
+  assert.deepEqual(texts(early, [], ['16:00-17:30']), [['Сьогодні додали вимкнення',
+    'Вимкнення вже триває: без світла 16:00–17:30. За попереднім графіком вимкнень уже не було.']]);
+  // Read in the second half of the hour, it is still an outage that began at 16:00.
+  assert.deepEqual(texts(at('2026-10-08 16:40'), [], ['16:00-17:30', '20:00-22:00']), [['Сьогодні додали вимкнення',
+    'Вимкнення вже триває: без світла 16:00–17:30, 20:00–22:00. За попереднім графіком вимкнень уже не було.']]);
+  // One that begins with the half-hour not yet begun is ahead, and is listed from its start.
+  assert.deepEqual(texts(early, [], ['16:30-18:00']), [['Сьогодні додали вимкнення',
+    'Далі сьогодні без світла 16:30–18:00. За попереднім графіком вимкнень уже не було.']]);
+  // An evening outage pulled back onto the hour under way.
+  assert.deepEqual(texts(early, ['18:00-20:00'], ['16:00-20:00']), [['Час вимкнення змінився',
+    'Сьогодні було: 18:00–20:00. Тепер: 16:00–20:00, вимкнення вже триває (на 2 год більше).']]);
+  // Nothing ahead any more, but dark now: not «вимкнень не заплановано».
+  assert.deepEqual(texts(early, ['19:00-20:00'], ['16:00-17:00']), []);
+  assert.deepEqual(texts(early, ['19:00-20:00'], ['16:00-17:30']), [['Час вимкнення змінився',
+    'Сьогодні було: 19:00–20:00. Тепер: 16:00–17:30, вимкнення вже триває (на 30 хв більше).']]);
+
+  // An outage that was on before the change is no news in itself: the hours ahead are compared, as before.
+  assert.deepEqual(texts(early, ['16:00-18:00'], ['16:00-19:00']), [['Час вимкнення змінився',
+    'Сьогодні було: 17:00–18:00. Тепер: 17:00–19:00 (на 1 год більше).']]);
+  // What is news is decided as before: an hour under way that darkens, with nothing moving after it, is told to nobody.
+  assert.deepEqual(texts(early, [], ['16:00-17:00']), []);
+  // Миколаїв's half-hour under way is its reader's flag: listed from the next hour.
+  assert.deepEqual(texts(early, [], ['16:00-17:30'], MYKOLAIV), [['Сьогодні додали вимкнення',
+    'Далі сьогодні без світла 17:00–17:30. За попереднім графіком вимкнень уже не було.']]);
+});
